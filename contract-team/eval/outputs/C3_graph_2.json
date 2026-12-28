@@ -1,0 +1,324 @@
+{
+ "model": "gemini-3.1-flash-lite",
+ "request": "У події page.viewed хочемо перейменувати поле pageUrl на url. Подію читають сервіс сесій і дашборд. Чи сумісна ця зміна для споживачів і як її провести?",
+ "state": {
+  "drafts": 3,
+  "feedback": "Додайте обов'язкове поле 'referer' (string) для підтримки функціоналу session-service.; Додайте поле 'contentType' (string, optional) для задоволення потреб dashboard-service у аналітиці контенту.; Уточніть в припущеннях, що перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки.; Чітко зафіксуйте стратегію 'dual-write' як обов'язкову умову міграції в розділі 'rationale' контракту.",
+  "contract": {
+   "event_name": "page.viewed",
+   "producer": "frontend-logger",
+   "consumers": [
+    "session-service: для відстеження активності користувача та побудови сесій",
+    "dashboard-service: для агрегації статистики переглядів"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події у форматі UTC",
+     "example": "2023-10-27T10:00:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми події для підтримки зворотної сумісності",
+     "example": "2"
+    },
+    {
+     "name": "userId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": true,
+     "description": "Опаковий ідентифікатор користувача",
+     "example": "a1b2c3d4-e5f6-7890-abcd-1234567890ab"
+    },
+    {
+     "name": "url",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Повний URL переглянутої сторінки",
+     "example": "https://example.com/home"
+    },
+    {
+     "name": "pageUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Застаріле поле для підтримки зворотної сумісності",
+     "example": "https://example.com/home"
+    },
+    {
+     "name": "referer",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "URL сторінки, з якої прийшов користувач",
+     "example": "https://google.com"
+    },
+    {
+     "name": "contentType",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Тип контенту сторінки для аналітики",
+     "example": "article"
+    },
+    {
+     "name": "sessionId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Ключ для групування подій користувача",
+     "example": "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах сесії",
+     "example": "1"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "sessionId",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Використання Stream дозволяє споживачам повторно зчитувати історію. Для міграції обов'язковою умовою є стратегія dual-write: виробник одночасно публікує обидва поля (url та pageUrl) протягом перехідного періоду, поки всі споживачі не будуть оновлені для читання тільки url.",
+   "assumptions": [
+    "Версія 1 схеми містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим",
+    "Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого",
+    "Перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки",
+    "Порядок подій в межах одного sessionId критичний для правильної побудови сесій"
+   ]
+  },
+  "knowledge": "",
+  "searches": 0,
+  "request": "У події page.viewed хочемо перейменувати поле pageUrl на url. Подію читають сервіс сесій і дашборд. Чи сумісна ця зміна для споживачів і як її провести?",
+  "format_issues": [],
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "loss",
+     "severity": "high",
+     "description": "Якщо споживачі почнуть читати тільки url до того, як усі інстанси producer-а оновляться, події зі старих версій будуть ігноруватися.",
+     "mitigation": "Впровадити стратегію dual-write: публікувати обидва поля одночасно протягом 7 днів, оновлювати schemaVersion, та спочатку оновлювати споживачів на читання обох полів з пріоритетом url."
+    },
+    {
+     "category": "poison messages",
+     "severity": "medium",
+     "description": "Відсутність Dead Letter Exchange у RabbitMQ streams означає, що повідомлення з некоректним форматом URL можуть блокувати обробку потоку (consumer stall).",
+     "mitigation": "Реалізувати try-catch блоки у споживачах з логуванням помилкових повідомлень у зовнішнє сховище (наприклад, Elasticsearch) без зупинки основного циклу обробки."
+    },
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Ризик потрапляння персональних даних у поле url через query-параметри при автоматичній міграції.",
+     "mitigation": "Додати фільтр-селектор у frontend-logger, який видаляє чутливі параметри з url перед публікацією в RabbitMQ stream."
+    },
+    {
+     "category": "ordering",
+     "severity": "medium",
+     "description": "При одночасному оновленні схеми і зміні логіки в споживачах можлива деградація порядку обробки сесій.",
+     "mitigation": "Використовувати sessionId як ключ партиціювання (ordering key) у stream та забезпечити ідемпотентність обробки в session-service на основі sequence."
+    }
+   ]
+  },
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "userAgent (інформація про браузер/пристрій для коректної аналітики)",
+    "viewDuration (тривалість перегляду сторінки)"
+   ],
+   "evolution": [
+    "Додавання поля url: сумісна зміна, оскільки це нове поле, що не порушує існуючий контракт.",
+    "Перейменування (видалення pageUrl): критична зміна, вимагає оновлення всіх споживачів перед видаленням поля з джерела.",
+    "Зміна типу даних для url: критична зміна, якщо тип string зміниться на складніший об'єкт, що вимагатиме переписування логіки парсингу.",
+    "Зміна обов'язковості поля: сумісна зміна, якщо поле стає необов'язковим, але критична, якщо воно стає обов'язковим без перехідного періоду."
+   ]
+  },
+  "verdict": {
+   "decision": "REVISE",
+   "comments": [
+    "Додайте поле userAgent у схему події для забезпечення потреб аналітики споживачів.",
+    "Додайте поле viewDuration у схему події для розширення аналітичних можливостей дашборду.",
+    "Уточніть у документації, що обов'язкове поле pageUrl стає необов'язковим (nullable) лише після перехідного періоду dual-write, щоб не порушити роботу споживачів.",
+    "Внесіть в 'assumptions' вимогу для споживачів щодо реалізації механізму ідемпотентності та обробки помилок (try-catch) для уникнення зупинки обробки потоку."
+   ]
+  },
+  "stop_reason": "max_drafts",
+  "report": "# Контракт події page.viewed\n\n- Публікує: frontend-logger\n- Читають: session-service: для відстеження активності користувача та побудови сесій; dashboard-service: для агрегації статистики переглядів\n- Черга RabbitMQ: stream\n- Ключ порядку: sessionId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nВикористання Stream дозволяє споживачам повторно зчитувати історію. Для міграції обов'язковою умовою є стратегія dual-write: виробник одночасно публікує обидва поля (url та pageUrl) протягом перехідного періоду, поки всі споживачі не будуть оновлені для читання тільки url.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми події для підтримки зворотної сумісності |\n| userId | uuid | так | так | Опаковий ідентифікатор користувача |\n| url | string | так | ні | Повний URL переглянутої сторінки |\n| pageUrl | string | ні | ні | Застаріле поле для підтримки зворотної сумісності |\n| referer | string | так | ні | URL сторінки, з якої прийшов користувач |\n| contentType | string | ні | ні | Тип контенту сторінки для аналітики |\n| sessionId | uuid | так | ні | Ключ для групування подій користувача |\n| sequence | integer | так | ні | Порядковий номер події в межах сесії |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 2,\n  \"userId\": \"a1b2c3d4-e5f6-7890-abcd-1234567890ab\",\n  \"url\": \"https://example.com/home\",\n  \"pageUrl\": \"https://example.com/home\",\n  \"referer\": \"https://google.com\",\n  \"contentType\": \"article\",\n  \"sessionId\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\",\n  \"sequence\": 1\n}\n```\n\n## Припущення\n- Версія 1 схеми містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим\n- Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого\n- Перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки\n- Порядок подій в межах одного sessionId критичний для правильної побудови сесій\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- userAgent (інформація про браузер/пристрій для коректної аналітики)\n- viewDuration (тривалість перегляду сторінки)\n\nЕволюція схеми:\n- Додавання поля url: сумісна зміна, оскільки це нове поле, що не порушує існуючий контракт.\n- Перейменування (видалення pageUrl): критична зміна, вимагає оновлення всіх споживачів перед видаленням поля з джерела.\n- Зміна типу даних для url: критична зміна, якщо тип string зміниться на складніший об'єкт, що вимагатиме переписування логіки парсингу.\n- Зміна обов'язковості поля: сумісна зміна, якщо поле стає необов'язковим, але критична, якщо воно стає обов'язковим без перехідного періоду.\n\n## Ризики\n- **loss** (high): Якщо споживачі почнуть читати тільки url до того, як усі інстанси producer-а оновляться, події зі старих версій будуть ігноруватися. → Впровадити стратегію dual-write: публікувати обидва поля одночасно протягом 7 днів, оновлювати schemaVersion, та спочатку оновлювати споживачів на читання обох полів з пріоритетом url.\n- **poison messages** (medium): Відсутність Dead Letter Exchange у RabbitMQ streams означає, що повідомлення з некоректним форматом URL можуть блокувати обробку потоку (consumer stall). → Реалізувати try-catch блоки у споживачах з логуванням помилкових повідомлень у зовнішнє сховище (наприклад, Elasticsearch) без зупинки основного циклу обробки.\n- **personal data** (high): Ризик потрапляння персональних даних у поле url через query-параметри при автоматичній міграції. → Додати фільтр-селектор у frontend-logger, який видаляє чутливі параметри з url перед публікацією в RabbitMQ stream.\n- **ordering** (medium): При одночасному оновленні схеми і зміні логіки в споживачах можлива деградація порядку обробки сесій. → Використовувати sessionId як ключ партиціювання (ordering key) у stream та забезпечити ідемпотентність обробки в session-service на основі sequence.\n\n## Рішення\nREVISE, чернеток: 3, причина зупинки: max_drafts.\n\nНевиконані зауваження:\n- Додайте поле userAgent у схему події для забезпечення потреб аналітики споживачів.\n- Додайте поле viewDuration у схему події для розширення аналітичних можливостей дашборду.\n- Уточніть у документації, що обов'язкове поле pageUrl стає необов'язковим (nullable) лише після перехідного періоду dual-write, щоб не порушити роботу споживачів.\n- Внесіть в 'assumptions' вимогу для споживачів щодо реалізації механізму ідемпотентності та обробки помилок (try-catch) для уникнення зупинки обробки потоку."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 6.12,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"frontend-logger\",\n  \"consumers\": [\n    \"session-service: для відстеження активності користувача та побудови сесій\",\n    \"dashboard-service: для агрегації статистики переглядів\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"550e8400-e29b-41d4-a716-446655440000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми події для підтримки зворотної сумісності\",\n      \"example\": \"2\"\n    },\n    {\n      \"name\": \"userId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Опаковий ідентифікатор користувача\",\n      \"example\": \"a1b2c3d4-e5f6-7890-abcd-1234567890ab\"\n    },\n    {\n      \"name\": \"url\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Повний URL переглянутої сторінки\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Застаріле поле для підтримки зворотної сумісності\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"sessionId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ключ для групування подій користувача\",\n      \"example\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"sessionId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Використання Stream дозволяє споживачам повторно зчитувати історію подій, що необхідно для аналітики. Поле pageUrl залишається як необов'язкове для забезпечення сумісності під час перехідного періоду. Впровадження виконується шляхом публікації обох полів з наступним поступовим оновленням споживачів.\",\n  \"assumptions\": [\n    \"Версія 1 містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим\",\n    \"Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого\",\n    \"RabbitMQ Stream підходить для високонавантажених подій перегляду\"\n  ]\n}"
+  },
+  {
+   "t": 6.12,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "fix",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 8.62,
+   "author": "designer",
+   "node": "designer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"frontend-logger\",\n  \"consumers\": [\n    \"session-service: для відстеження активності користувача та побудови сесій\",\n    \"dashboard-service: для агрегації статистики переглядів\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"550e8400-e29b-41d4-a716-446655440000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми події для підтримки зворотної сумісності\",\n      \"example\": \"2\"\n    },\n    {\n      \"name\": \"userId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Опаковий ідентифікатор користувача\",\n      \"example\": \"a1b2c3d4-e5f6-7890-abcd-1234567890ab\"\n    },\n    {\n      \"name\": \"url\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Повний URL переглянутої сторінки\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Застаріле поле для підтримки зворотної сумісності\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"sessionId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ключ для групування подій користувача\",\n      \"example\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах сесії\",\n      \"example\": \"1\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"sessionId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Використання Stream дозволяє споживачам повторно зчитувати історію подій для аналітики та побудови послідовностей. Поле pageUrl залишається як необов'язкове для забезпечення сумісності під час перехідного періоду. Впровадження виконується шляхом одночасної публікації обох полів з наступним поетапним оновленням споживачів.\",\n  \"assumptions\": [\n    \"Версія 1 схеми містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим\",\n    \"Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого\",\n    \"Порядок подій в межах одного sessionId критичний для правильної побудови сесій\"\n  ]\n}"
+  },
+  {
+   "t": 8.62,
+   "author": "contract_team",
+   "node": "contract_check@2",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 10.53,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"loss\",\n      \"severity\": \"high\",\n      \"description\": \"Якщо споживачі переключаться на поле url до того, як усі інстанси producer почнуть його передавати, дані для аналітики будуть втрачені.\",\n      \"mitigation\": \"Використовувати підхід подвійної публікації (dual-write) обох полів протягом мінімум 7 днів, поки всі споживачі не підтвердять зчитування url.\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"medium\",\n      \"description\": \"При помилці десеріалізації нової версії схеми в застарілих версіях споживачів, повідомлення застрягне, блокуючи читання потоку (оскільки RabbitMQ streams не мають DLX).\",\n      \"mitigation\": \"Оновити споживачі до версії, що підтримує обидва поля, перед переходом виробника на видалення старого поля.\"\n    },\n    {\n      \"category\": \"personal data\",\n      \"severity\": \"medium\",\n      \"description\": \"Поле url може містити PII (наприклад, email або токени в параметрах запиту), що порушує політику привадності при зберіганні в потоках.\",\n      \"mitigation\": \"Перед надсиланням в url проводити очищення параметрів запиту (query params) на стороні frontend-logger.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 10.76,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"Для session-service не вистачає інформації про реферер (referer) для відстеження шляху користувача\",\n    \"Для dashboard-service не вистачає інформації про категорію або тип контенту сторінки для глибшої аналітики\"\n  ],\n  \"evolution\": [\n    \"Додавання поля url є сумісною зміною, оскільки це нове поле, що не порушує існуючий контракт\",\n    \"Видалення поля pageUrl є ламаючою (breaking) зміною, тому спочатку всі споживачі повинні перейти на поле url\",\n    \"Зміна типу даних поля url в майбутньому є ламаючою (breaking) зміною, що потребує випуску нової версії схеми\"\n  ]\n}"
+  },
+  {
+   "t": 10.76,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 11.79,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"REVISE\",\n  \"comments\": [\n    \"Додайте обов'язкове поле 'referer' (string) для підтримки функціоналу session-service.\",\n    \"Додайте поле 'contentType' (string, optional) для задоволення потреб dashboard-service у аналітиці контенту.\",\n    \"Уточніть в припущеннях, що перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки.\",\n    \"Чітко зафіксуйте стратегію 'dual-write' як обов'язкову умову міграції в розділі 'rationale' контракту.\"\n  ]\n}"
+  },
+  {
+   "t": 11.79,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "revise",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 26.46,
+   "author": "designer",
+   "node": "designer@3",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"frontend-logger\",\n  \"consumers\": [\n    \"session-service: для відстеження активності користувача та побудови сесій\",\n    \"dashboard-service: для агрегації статистики переглядів\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"550e8400-e29b-41d4-a716-446655440000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми події для підтримки зворотної сумісності\",\n      \"example\": \"2\"\n    },\n    {\n      \"name\": \"userId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Опаковий ідентифікатор користувача\",\n      \"example\": \"a1b2c3d4-e5f6-7890-abcd-1234567890ab\"\n    },\n    {\n      \"name\": \"url\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Повний URL переглянутої сторінки\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Застаріле поле для підтримки зворотної сумісності\",\n      \"example\": \"https://example.com/home\"\n    },\n    {\n      \"name\": \"referer\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"URL сторінки, з якої прийшов користувач\",\n      \"example\": \"https://google.com\"\n    },\n    {\n      \"name\": \"contentType\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Тип контенту сторінки для аналітики\",\n      \"example\": \"article\"\n    },\n    {\n      \"name\": \"sessionId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ключ для групування подій користувача\",\n      \"example\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах сесії\",\n      \"example\": \"1\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"sessionId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Використання Stream дозволяє споживачам повторно зчитувати історію. Для міграції обов'язковою умовою є стратегія dual-write: виробник одночасно публікує обидва поля (url та pageUrl) протягом перехідного періоду, поки всі споживачі не будуть оновлені для читання тільки url.\",\n  \"assumptions\": [\n    \"Версія 1 схеми містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим\",\n    \"Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого\",\n    \"Перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки\",\n    \"Порядок подій в межах одного sessionId критичний для правильної побудови сесій\"\n  ]\n}"
+  },
+  {
+   "t": 26.46,
+   "author": "contract_team",
+   "node": "contract_check@3",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 27.91,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"userAgent (інформація про браузер/пристрій для коректної аналітики)\",\n    \"viewDuration (тривалість перегляду сторінки)\"\n  ],\n  \"evolution\": [\n    \"Додавання поля url: сумісна зміна, оскільки це нове поле, що не порушує існуючий контракт.\",\n    \"Перейменування (видалення pageUrl): критична зміна, вимагає оновлення всіх споживачів перед видаленням поля з джерела.\",\n    \"Зміна типу даних для url: критична зміна, якщо тип string зміниться на складніший об'єкт, що вимагатиме переписування логіки парсингу.\",\n    \"Зміна обов'язковості поля: сумісна зміна, якщо поле стає необов'язковим, але критична, якщо воно стає обов'язковим без перехідного періоду.\"\n  ]\n}"
+  },
+  {
+   "t": 29.76,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"loss\",\n      \"severity\": \"high\",\n      \"description\": \"Якщо споживачі почнуть читати тільки url до того, як усі інстанси producer-а оновляться, події зі старих версій будуть ігноруватися.\",\n      \"mitigation\": \"Впровадити стратегію dual-write: публікувати обидва поля одночасно протягом 7 днів, оновлювати schemaVersion, та спочатку оновлювати споживачів на читання обох полів з пріоритетом url.\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"medium\",\n      \"description\": \"Відсутність Dead Letter Exchange у RabbitMQ streams означає, що повідомлення з некоректним форматом URL можуть блокувати обробку потоку (consumer stall).\",\n      \"mitigation\": \"Реалізувати try-catch блоки у споживачах з логуванням помилкових повідомлень у зовнішнє сховище (наприклад, Elasticsearch) без зупинки основного циклу обробки.\"\n    },\n    {\n      \"category\": \"personal data\",\n      \"severity\": \"high\",\n      \"description\": \"Ризик потрапляння персональних даних у поле url через query-параметри при автоматичній міграції.\",\n      \"mitigation\": \"Додати фільтр-селектор у frontend-logger, який видаляє чутливі параметри з url перед публікацією в RabbitMQ stream.\"\n    },\n    {\n      \"category\": \"ordering\",\n      \"severity\": \"medium\",\n      \"description\": \"При одночасному оновленні схеми і зміні логіки в споживачах можлива деградація порядку обробки сесій.\",\n      \"mitigation\": \"Використовувати sessionId як ключ партиціювання (ordering key) у stream та забезпечити ідемпотентність обробки в session-service на основі sequence.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 29.76,
+   "author": "contract_team",
+   "node": "reviews@2",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 59.62,
+   "author": "architect",
+   "node": "architect@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"REVISE\",\n  \"comments\": [\n    \"Додайте поле userAgent у схему події для забезпечення потреб аналітики споживачів.\",\n    \"Додайте поле viewDuration у схему події для розширення аналітичних можливостей дашборду.\",\n    \"Уточніть у документації, що обов'язкове поле pageUrl стає необов'язковим (nullable) лише після перехідного періоду dual-write, щоб не порушити роботу споживачів.\",\n    \"Внесіть в 'assumptions' вимогу для споживачів щодо реалізації механізму ідемпотентності та обробки помилок (try-catch) для уникнення зупинки обробки потоку.\"\n  ]\n}"
+  },
+  {
+   "t": 59.62,
+   "author": "contract_team",
+   "node": "gate@2",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 59.62,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події page.viewed\n\n- Публікує: frontend-logger\n- Читають: session-service: для відстеження активності користувача та побудови сесій; dashboard-service: для агрегації статистики переглядів\n- Черга RabbitMQ: stream\n- Ключ порядку: sessionId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nВикористання Stream дозволяє споживачам повторно зчитувати історію. Для міграції обов'язковою умовою є стратегія dual-write: виробник одночасно публікує обидва поля (url та pageUrl) протягом перехідного періоду, поки всі споживачі не будуть оновлені для читання тільки url.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми події для підтримки зворотної сумісності |\n| userId | uuid | так | так | Опаковий ідентифікатор користувача |\n| url | string | так | ні | Повний URL переглянутої сторінки |\n| pageUrl | string | ні | ні | Застаріле поле для підтримки зворотної сумісності |\n| referer | string | так | ні | URL сторінки, з якої прийшов користувач |\n| contentType | string | ні | ні | Тип контенту сторінки для аналітики |\n| sessionId | uuid | так | ні | Ключ для групування подій користувача |\n| sequence | integer | так | ні | Порядковий номер події в межах сесії |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 2,\n  \"userId\": \"a1b2c3d4-e5f6-7890-abcd-1234567890ab\",\n  \"url\": \"https://example.com/home\",\n  \"pageUrl\": \"https://example.com/home\",\n  \"referer\": \"https://google.com\",\n  \"contentType\": \"article\",\n  \"sessionId\": \"f47ac10b-58cc-4372-a567-0e02b2c3d479\",\n  \"sequence\": 1\n}\n```\n\n## Припущення\n- Версія 1 схеми містила тільки pageUrl, версія 2 додає url та робить pageUrl необов'язковим\n- Споживачі оновлюються послідовно: спочатку додається обробка нового поля, потім видаляється залежність від старого\n- Перед публікацією в 'url' та 'pageUrl' необхідно проводити очищення від PII на стороні frontend-logger згідно з політикою безпеки\n- Порядок подій в межах одного sessionId критичний для правильної побудови сесій\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- userAgent (інформація про браузер/пристрій для коректної аналітики)\n- viewDuration (тривалість перегляду сторінки)\n\nЕволюція схеми:\n- Додавання поля url: сумісна зміна, оскільки це нове поле, що не порушує існуючий контракт.\n- Перейменування (видалення pageUrl): критична зміна, вимагає оновлення всіх споживачів перед видаленням поля з джерела.\n- Зміна типу даних для url: критична зміна, якщо тип string зміниться на складніший об'єкт, що вимагатиме переписування логіки парсингу.\n- Зміна обов'язковості поля: сумісна зміна, якщо поле стає необов'язковим, але критична, якщо воно стає обов'язковим без перехідного періоду.\n\n## Ризики\n- **loss** (high): Якщо споживачі почнуть читати тільки url до того, як усі інстанси producer-а оновляться, події зі старих версій будуть ігноруватися. → Впровадити стратегію dual-write: публікувати обидва поля одночасно протягом 7 днів, оновлювати schemaVersion, та спочатку оновлювати споживачів на читання обох полів з пріоритетом url.\n- **poison messages** (medium): Відсутність Dead Letter Exchange у RabbitMQ streams означає, що повідомлення з некоректним форматом URL можуть блокувати обробку потоку (consumer stall). → Реалізувати try-catch блоки у споживачах з логуванням помилкових повідомлень у зовнішнє сховище (наприклад, Elasticsearch) без зупинки основного циклу обробки.\n- **personal data** (high): Ризик потрапляння персональних даних у поле url через query-параметри при автоматичній міграції. → Додати фільтр-селектор у frontend-logger, який видаляє чутливі параметри з url перед публікацією в RabbitMQ stream.\n- **ordering** (medium): При одночасному оновленні схеми і зміні логіки в споживачах можлива деградація порядку обробки сесій. → Використовувати sessionId як ключ партиціювання (ordering key) у stream та забезпечити ідемпотентність обробки в session-service на основі sequence.\n\n## Рішення\nREVISE, чернеток: 3, причина зупинки: max_drafts.\n\nНевиконані зауваження:\n- Додайте поле userAgent у схему події для забезпечення потреб аналітики споживачів.\n- Додайте поле viewDuration у схему події для розширення аналітичних можливостей дашборду.\n- Уточніть у документації, що обов'язкове поле pageUrl стає необов'язковим (nullable) лише після перехідного періоду dual-write, щоб не порушити роботу споживачів.\n- Внесіть в 'assumptions' вимогу для споживачів щодо реалізації механізму ідемпотентності та обробки помилок (try-catch) для уникнення зупинки обробки потоку."
+  }
+ ],
+ "llm_calls": {
+  "designer": 3,
+  "reliability_reviewer": 2,
+  "consumer_reviewer": 2,
+  "architect": 2
+ },
+ "tokens": {
+  "designer": 6115,
+  "reliability_reviewer": 2848,
+  "consumer_reviewer": 2467,
+  "architect": 5023
+ },
+ "seconds": 59.62
+}

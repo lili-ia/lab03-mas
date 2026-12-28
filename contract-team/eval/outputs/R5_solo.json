@@ -1,0 +1,143 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Відвідувач надіслав форму зворотного зв'язку на сайті: ім'я, email і текст звернення. Потрібна подія для CRM і для підрахунку кількості звернень у реальному часі.",
+ "state": {
+  "solo": {
+   "contract": {
+    "event_name": "contact.submitted",
+    "producer": "web-frontend",
+    "consumers": [
+     "crm-service",
+     "analytics-service"
+    ],
+    "fields": [
+     {
+      "name": "eventId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор події для трасування.",
+      "example": "a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6"
+     },
+     {
+      "name": "occurredAt",
+      "type": "date-time",
+      "required": true,
+      "personal_data": false,
+      "description": "Час коли форма була відправлена у форматі UTC.",
+      "example": "2023-10-25T14:30:00Z"
+     },
+     {
+      "name": "schemaVersion",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Версія схеми контракту.",
+      "example": "1"
+     },
+     {
+      "name": "contactId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор звернення.",
+      "example": "f9e8d7c6-b5a4-3210-9876-543210fedcba"
+     },
+     {
+      "name": "sequence",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Порядковий номер події в межах сесії користувача.",
+      "example": "1"
+     },
+     {
+      "name": "visitorName",
+      "type": "string",
+      "required": true,
+      "personal_data": true,
+      "description": "Ім'я відвідувача сайту.",
+      "example": "Іван Шевченко"
+     },
+     {
+      "name": "visitorEmail",
+      "type": "string",
+      "required": true,
+      "personal_data": true,
+      "description": "Електронна пошта відвідувача.",
+      "example": "ivan@example.com"
+     },
+     {
+      "name": "messageBody",
+      "type": "string",
+      "required": true,
+      "personal_data": true,
+      "description": "Текст звернення відвідувача.",
+      "example": "Вітаю, хотів би дізнатися про ціни."
+     }
+    ],
+    "queue_type": "quorum",
+    "ordering_key": "contactId",
+    "retention": "",
+    "dead_letter_exchange": "dlx-contact-submitted",
+    "rationale": "Тип черги quorum обрано тому, що кожне звернення повинно бути оброблене CRM рівно один раз. Поле ordering_key гарантує збереження порядку подій за ідентифікатором звернення. Dead letter exchange налаштовано для безпечного перехоплення отруйних повідомлень.",
+    "assumptions": [
+     "Обсяг звернень дозволяє використовувати quorum чергу без горизонтального партиціювання через streams.",
+     "Зберігати історію повідомлень довше ніж стандартний час обробки CRM не потрібно.",
+     "Повідомлення обробляються окремою групою споживачів."
+    ]
+   },
+   "consumer_review": {
+    "usability": 4,
+    "missing_data": [
+     "IP-адреса відвідувача для боротьби зі спамом",
+     "джерело трафіку (UTM-мітки)"
+    ],
+    "evolution": [
+     "compatible: додавання опціонального поля phone для зв'язку",
+     "breaking: перейменування поля visitorEmail на email",
+     "compatible: додавання масиву тегів у вигляді тегів категорії звернення"
+    ]
+   },
+   "reliability_review": {
+    "risks": [
+     {
+      "category": "personal data",
+      "severity": "high",
+      "description": "Поля visitorName, visitorEmail та messageBody містять персональні дані, що порушує політику мінімізації даних для сервісу аналітики.",
+      "mitigation": "Винести персональні дані в окремий шифрований об'єкт або дозволити CRM споживати повну версію, тоді як аналітика отримує лише анонімізовані або гешовані дані."
+     },
+     {
+      "category": "poison messages",
+      "severity": "medium",
+      "description": "Некоректний текст звернення або збій у CRM може призвести до нескінченного повторення обробки повідомлення.",
+      "mitigation": "Використати налаштований dead_letter_exchange з лімітом спроб доставки (x-delivery-limit) для відправки помилкових повідомлень у карантинну чергу."
+     },
+     {
+      "category": "duplicates",
+      "severity": "low",
+      "description": "Мережеві збої можуть призвести до повторної відправки форми фронтендом.",
+      "mitigation": "CRM-сервіс повинен ідемпотентно обробляти події за допомогою унікального поля contactId."
+     }
+    ]
+   }
+  }
+ },
+ "trace": [
+  {
+   "t": 4.92,
+   "author": "solo",
+   "node": "solo@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"contract\": {\n    \"event_name\": \"contact.submitted\",\n    \"producer\": \"web-frontend\",\n    \"consumers\": [\n      \"crm-service\",\n      \"analytics-service\"\n    ],\n    \"fields\": [\n      {\n        \"name\": \"eventId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор події для трасування.\",\n        \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6\"\n      },\n      {\n        \"name\": \"occurredAt\",\n        \"type\": \"date-time\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Час коли форма була відправлена у форматі UTC.\",\n        \"example\": \"2023-10-25T14:30:00Z\"\n      },\n      {\n        \"name\": \"schemaVersion\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Версія схеми контракту.\",\n        \"example\": \"1\"\n      },\n      {\n        \"name\": \"contactId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор звернення.\",\n        \"example\": \"f9e8d7c6-b5a4-3210-9876-543210fedcba\"\n      },\n      {\n        \"name\": \"sequence\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Порядковий номер події в межах сесії користувача.\",\n        \"example\": \"1\"\n      },\n      {\n        \"name\": \"visitorName\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": true,\n        \"description\": \"Ім'я відвідувача сайту.\",\n        \"example\": \"Іван Шевченко\"\n      },\n      {\n        \"name\": \"visitorEmail\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": true,\n        \"description\": \"Електронна пошта відвідувача.\",\n        \"example\": \"ivan@example.com\"\n      },\n      {\n        \"name\": \"messageBody\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": true,\n        \"description\": \"Текст звернення відвідувача.\",\n        \"example\": \"Вітаю, хотів би дізнатися про ціни.\"\n      }\n    ],\n    \"queue_type\": \"quorum\",\n    \"ordering_key\": \"contactId\",\n    \"retention\": \"\",\n    \"dead_letter_exchange\": \"dlx-contact-submitted\",\n    \"rationale\": \"Тип черги quorum обрано тому, що кожне звернення повинно бути оброблене CRM рівно один раз. Поле ordering_key гарантує збереження порядку подій за ідентифікатором звернення. Dead letter exchange налаштовано для безпечного перехоплення отруйних повідомлень.\",\n    \"assumptions\": [\n      \"Обсяг звернень дозволяє використовувати quorum чергу без горизонтального партиціювання через streams.\",\n      \"Зберігати історію повідомлень довше ніж стандартний час обробки CRM не потрібно.\",\n      \"Повідомлення обробляються окремою групою споживачів.\"\n    ]\n  },\n  \"consumer_review\": {\n    \"usability\": 4,\n    \"missing_data\": [\n      \"IP-адреса відвідувача для боротьби зі спамом\",\n      \"джерело трафіку (UTM-мітки)\"\n    ],\n    \"evolution\": [\n      \"compatible: додавання опціонального поля phone для зв'язку\",\n      \"breaking: перейменування поля visitorEmail на email\",\n      \"compatible: додавання масиву тегів у вигляді тегів категорії звернення\"\n    ]\n  },\n  \"reliability_review\": {\n    \"risks\": [\n      {\n        \"category\": \"personal data\",\n        \"severity\": \"high\",\n        \"description\": \"Поля visitorName, visitorEmail та messageBody містять персональні дані, що порушує політику мінімізації даних для сервісу аналітики.\",\n        \"mitigation\": \"Винести персональні дані в окремий шифрований об'єкт або дозволити CRM споживати повну версію, тоді як аналітика отримує лише анонімізовані або гешовані дані.\"\n      },\n      {\n        \"category\": \"poison messages\",\n        \"severity\": \"medium\",\n        \"description\": \"Некоректний текст звернення або збій у CRM може призвести до нескінченного повторення обробки повідомлення.\",\n        \"mitigation\": \"Використати налаштований dead_letter_exchange з лімітом спроб доставки (x-delivery-limit) для відправки помилкових повідомлень у карантинну чергу.\"\n      },\n      {\n        \"category\": \"duplicates\",\n        \"severity\": \"low\",\n        \"description\": \"Мережеві збої можуть призвести до повторної відправки форми фронтендом.\",\n        \"mitigation\": \"CRM-сервіс повинен ідемпотентно обробляти події за допомогою унікального поля contactId.\"\n      }\n    ]\n  }\n}"
+  }
+ ],
+ "llm_calls": {
+  "solo": 1
+ },
+ "tokens": {
+  "solo": 1771
+ },
+ "seconds": 4.92
+}

@@ -1,0 +1,271 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "page.viewed",
+   "producer": "collector-api",
+   "consumers": [
+    "session-service",
+    "analytics-dashboard"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події на клієнті в форматі UTC",
+     "example": "2023-10-27T10:00:00Z"
+    },
+    {
+     "name": "receivedAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час отримання події сервером в форматі UTC",
+     "example": "2023-10-27T10:00:01Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми контракту події",
+     "example": "1"
+    },
+    {
+     "name": "userKey",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Анонімний ідентифікатор користувача або сесії",
+     "example": "usr_987654321"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах користувача",
+     "example": "42"
+    },
+    {
+     "name": "pageUrl",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "URL переглянутої сторінки сайту",
+     "example": "https://example.com/products/123"
+    },
+    {
+     "name": "referrerUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "URL сторінки, з якої прийшов користувач",
+     "example": "https://google.com"
+    },
+    {
+     "name": "userAgent",
+     "type": "string",
+     "required": false,
+     "personal_data": true,
+     "description": "Рядок User-Agent браузера користувача",
+     "example": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    },
+    {
+     "name": "deviceType",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Тип пристрою користувача",
+     "example": "mobile"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "userKey",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Тип черги stream обрано через необхідність читання подій кількома споживачами (сервіс сесій та дашборд) та перерахунку історичних метрик за 7 днів. Зберігання подій налаштовано на 7 днів за допомогою параметру retention. Порядок подій гарантується в межах користувача за допомогою поля userKey.",
+   "assumptions": [
+    "Середнє навантаження становить 1500 подій на секунду.",
+    "Ідентифікатор користувача є анонімізованим рядком.",
+    "Дашборд та сервіс сесій можуть читати історію незалежно одне від одного."
+   ]
+  },
+  "knowledge": "- Загальні обов'язкові поля контракту події включають `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey`, `sequence` та основні дані події (наприклад, `pageUrl` для `page.viewed`). [[Контракт події#Які поля обов'язкові?]]\n- Поля `userKey` та `sequence` використовуються як ключ порядку (ID користувача або анонімний ID та номер події в межах цього ключа). [[Контракт події#Які поля обов'язкові?]]\n- Час події (`occurredAt`) фіксує момент на клієнті, а час обробки (`receivedAt`) — момент отримання сервером. [[Час події і час обробки#Чим час події відрізняється від часу обробки]]\n- Метрики краще рахувати за часом події (`occurredAt`), щоб коректно обробляти затримки під час аналізу. [[Час події і час обробки#Чому метрики рахують за часом події]]\n- Для запізнілих подій (якщо час події є раннішим за встановлений watermark) застосовують відкидання, перерахунок попередніх результатів або збереження окремо. [[Watermark#Що робити із запізнілою подією]]\n- За гарантіями доставки виділяють At-most-once (може загубитися), At-least-once (можливі дублікати) та Exactly-once типи. [[Гарантії доставки#Чим відрізняються три типи доставки?]]",
+  "searches": 2,
+  "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів.",
+  "format_issues": [],
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "ordering",
+     "severity": "high",
+     "description": "Порядок подій може порушуватися при паралельній обробці, якщо споживачі не враховують поле sequence для подій з однаковим userKey.",
+     "mitigation": "Налаштувати споживачів session-service та analytics-dashboard на буферизацію та сортування вхідного потоку за полем sequence в межах кожного userKey перед обробкою."
+    },
+    {
+     "category": "storage",
+     "severity": "medium",
+     "description": "Обсяг даних при навантаженні 1500 подій/с із retention 7 днів складатиме понад 900 мільйонів повідомлень, що вимагає значного дискового простору в RabbitMQ streams.",
+     "mitigation": "Виділити окремий диск з достатнім обсягом та високим IOPS для RabbitMQ та налаштувати моніторинг використання дискового простору."
+    },
+    {
+     "category": "personal data",
+     "severity": "medium",
+     "description": "Поля userKey та userAgent містять персональні дані або ідентифікатори, які підпадають під вимоги GDPR щодо захисту даних.",
+     "mitigation": "Застосувати хешування до userKey та анонімізацію (маскування) userAgent на стороні collector-api перед публікацією в чергу."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Через відсутність підтримки dead letter exchanges у RabbitMQ streams, некоректне повідомлення може призвести до нескінченного циклу помилок у споживача.",
+     "mitigation": "Реалізувати логіку обробки помилок із локальним відкладенням (retry-topic) та переміщенням невалідних повідомлень у таблицю DLQ бази даних після вичерпання спроб."
+    }
+   ]
+  },
+  "consumer_review": {
+   "usability": 5,
+   "missing_data": [],
+   "evolution": [
+    "Додавання поля utmCampaign для маркетингових цілей аналітики, сумісна зміна (compatible)",
+    "Розширення переліку значень поля deviceType новим типом пристрою, сумісна зміна (compatible)",
+    "Зміна типу поля sequence з integer на long у разі перевищення лічильником максимального значення, ламаюча зміна (breaking)"
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: stream\n- Ключ порядку: userKey\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nТип черги stream обрано через необхідність читання подій кількома споживачами (сервіс сесій та дашборд) та перерахунку історичних метрик за 7 днів. Зберігання подій налаштовано на 7 днів за допомогою параметру retention. Порядок подій гарантується в межах користувача за допомогою поля userKey.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події на клієнті в форматі UTC |\n| receivedAt | date-time | так | ні | Час отримання події сервером в форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми контракту події |\n| userKey | string | так | так | Анонімний ідентифікатор користувача або сесії |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача |\n| pageUrl | string | так | ні | URL переглянутої сторінки сайту |\n| referrerUrl | string | ні | ні | URL сторінки, з якої прийшов користувач |\n| userAgent | string | ні | так | Рядок User-Agent браузера користувача |\n| deviceType | string | так | ні | Тип пристрою користувача |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"receivedAt\": \"2023-10-27T10:00:01Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"usr_987654321\",\n  \"sequence\": 42,\n  \"pageUrl\": \"https://example.com/products/123\",\n  \"referrerUrl\": \"https://google.com\",\n  \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\",\n  \"deviceType\": \"mobile\"\n}\n```\n\n## Припущення\n- Середнє навантаження становить 1500 подій на секунду.\n- Ідентифікатор користувача є анонімізованим рядком.\n- Дашборд та сервіс сесій можуть читати історію незалежно одне від одного.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля utmCampaign для маркетингових цілей аналітики, сумісна зміна (compatible)\n- Розширення переліку значень поля deviceType новим типом пристрою, сумісна зміна (compatible)\n- Зміна типу поля sequence з integer на long у разі перевищення лічильником максимального значення, ламаюча зміна (breaking)\n\n## Ризики\n- **ordering** (high): Порядок подій може порушуватися при паралельній обробці, якщо споживачі не враховують поле sequence для подій з однаковим userKey. → Налаштувати споживачів session-service та analytics-dashboard на буферизацію та сортування вхідного потоку за полем sequence в межах кожного userKey перед обробкою.\n- **storage** (medium): Обсяг даних при навантаженні 1500 подій/с із retention 7 днів складатиме понад 900 мільйонів повідомлень, що вимагає значного дискового простору в RabbitMQ streams. → Виділити окремий диск з достатнім обсягом та високим IOPS для RabbitMQ та налаштувати моніторинг використання дискового простору.\n- **personal data** (medium): Поля userKey та userAgent містять персональні дані або ідентифікатори, які підпадають під вимоги GDPR щодо захисту даних. → Застосувати хешування до userKey та анонімізацію (маскування) userAgent на стороні collector-api перед публікацією в чергу.\n- **poison messages** (high): Через відсутність підтримки dead letter exchanges у RabbitMQ streams, некоректне повідомлення може призвести до нескінченного циклу помилок у споживача. → Реалізувати логіку обробки помилок із локальним відкладенням (retry-topic) та переміщенням невалідних повідомлень у таблицю DLQ бази даних після вичерпання спроб.\n\n## Факти з бази знань\n- Загальні обов'язкові поля контракту події включають `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey`, `sequence` та основні дані події (наприклад, `pageUrl` для `page.viewed`). [[Контракт події#Які поля обов'язкові?]]\n- Поля `userKey` та `sequence` використовуються як ключ порядку (ID користувача або анонімний ID та номер події в межах цього ключа). [[Контракт події#Які поля обов'язкові?]]\n- Час події (`occurredAt`) фіксує момент на клієнті, а час обробки (`receivedAt`) — момент отримання сервером. [[Час події і час обробки#Чим час події відрізняється від часу обробки]]\n- Метрики краще рахувати за часом події (`occurredAt`), щоб коректно обробляти затримки під час аналізу. [[Час події і час обробки#Чому метрики рахують за часом події]]\n- Для запізнілих подій (якщо час події є раннішим за встановлений watermark) застосовують відкидання, перерахунок попередніх результатів або збереження окремо. [[Watermark#Що робити із запізнілою подією]]\n- За гарантіями доставки виділяють At-most-once (може загубитися), At-least-once (можливі дублікати) та Exactly-once типи. [[Гарантії доставки#Чим відрізняються три типи доставки?]]\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 6.03,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"required fields of an event contract\"})",
+    "search_knowledge({\"query\": \"queue type delivery guarantee late events\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 6.89,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 12.44,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "- Загальні обов'язкові поля контракту події включають `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey`, `sequence` та основні дані події (наприклад, `pageUrl` для `page.viewed`). [[Контракт події#Які поля обов'язкові?]]\n- Поля `userKey` та `sequence` використовуються як ключ порядку (ID користувача або анонімний ID та номер події в межах цього ключа). [[Контракт події#Які поля обов'язкові?]]\n- Час події (`occurredAt`) фіксує момент на клієнті, а час обробки (`receivedAt`) — момент отримання сервером. [[Час події і час обробки#Чим час події відрізняється від часу обробки]]\n- Метрики краще рахувати за часом події (`occurredAt`), щоб коректно обробляти затримки під час аналізу. [[Час події і час обробки#Чому метрики рахують за часом події]]\n- Для запізнілих подій (якщо час події є раннішим за встановлений watermark) застосовують відкидання, перерахунок попередніх результатів або збереження окремо. [[Watermark#Що робити із запізнілою подією]]\n- За гарантіями доставки виділяють At-most-once (може загубитися), At-least-once (можливі дублікати) та Exactly-once типи. [[Гарантії доставки#Чим відрізняються три типи доставки?]]"
+  },
+  {
+   "t": 34.92,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"collector-api\",\n  \"consumers\": [\n    \"session-service\",\n    \"analytics-dashboard\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події на клієнті в форматі UTC\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"receivedAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час отримання події сервером в форматі UTC\",\n      \"example\": \"2023-10-27T10:00:01Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми контракту події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"userKey\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Анонімний ідентифікатор користувача або сесії\",\n      \"example\": \"usr_987654321\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах користувача\",\n      \"example\": \"42\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"URL переглянутої сторінки сайту\",\n      \"example\": \"https://example.com/products/123\"\n    },\n    {\n      \"name\": \"referrerUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"URL сторінки, з якої прийшов користувач\",\n      \"example\": \"https://google.com\"\n    },\n    {\n      \"name\": \"userAgent\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": true,\n      \"description\": \"Рядок User-Agent браузера користувача\",\n      \"example\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\"\n    },\n    {\n      \"name\": \"deviceType\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Тип пристрою користувача\",\n      \"example\": \"mobile\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"userKey\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Тип черги stream обрано через необхідність читання подій кількома споживачами (сервіс сесій та дашборд) та перерахунку історичних метрик за 7 днів. Зберігання подій налаштовано на 7 днів за допомогою параметру retention. Порядок подій гарантується в межах користувача за допомогою поля userKey.\",\n  \"assumptions\": [\n    \"Середнє навантаження становить 1500 подій на секунду.\",\n    \"Ідентифікатор користувача є анонімізованим рядком.\",\n    \"Дашборд та сервіс сесій можуть читати історію незалежно одне від одного.\"\n  ]\n}"
+  },
+  {
+   "t": 34.92,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 41.6,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"ordering\", \"severity\": \"high\", \"description\": \"Порядок подій може порушуватися при паралельній обробці, якщо споживачі не враховують поле sequence для подій з однаковим userKey.\", \"mitigation\": \"Налаштувати споживачів session-service та analytics-dashboard на буферизацію та сортування вхідного потоку за полем sequence в межах кожного userKey перед обробкою.\"}, {\"category\": \"storage\", \"severity\": \"medium\", \"description\": \"Обсяг даних при навантаженні 1500 подій/с із retention 7 днів складатиме понад 900 мільйонів повідомлень, що вимагає значного дискового простору в RabbitMQ streams.\", \"mitigation\": \"Виділити окремий диск з достатнім обсягом та високим IOPS для RabbitMQ та налаштувати моніторинг використання дискового простору.\"}, {\"category\": \"personal data\", \"severity\": \"medium\", \"description\": \"Поля userKey та userAgent містять персональні дані або ідентифікатори, які підпадають під вимоги GDPR щодо захисту даних.\", \"mitigation\": \"Застосувати хешування до userKey та анонімізацію (маскування) userAgent на стороні collector-api перед публікацією в чергу.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Через відсутність підтримки dead letter exchanges у RabbitMQ streams, некоректне повідомлення може призвести до нескінченного циклу помилок у споживача.\", \"mitigation\": \"Реалізувати логіку обробки помилок із локальним відкладенням (retry-topic) та переміщенням невалідних повідомлень у таблицю DLQ бази даних після вичерпання спроб.\"}]}"
+  },
+  {
+   "t": 52.53,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 5,\n  \"missing_data\": [],\n  \"evolution\": [\n    \"Додавання поля utmCampaign для маркетингових цілей аналітики, сумісна зміна (compatible)\",\n    \"Розширення переліку значень поля deviceType новим типом пристрою, сумісна зміна (compatible)\",\n    \"Зміна типу поля sequence з integer на long у разі перевищення лічильником максимального значення, ламаюча зміна (breaking)\"\n  ]\n}"
+  },
+  {
+   "t": 52.54,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 53.27,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 53.27,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 53.27,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: stream\n- Ключ порядку: userKey\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nТип черги stream обрано через необхідність читання подій кількома споживачами (сервіс сесій та дашборд) та перерахунку історичних метрик за 7 днів. Зберігання подій налаштовано на 7 днів за допомогою параметру retention. Порядок подій гарантується в межах користувача за допомогою поля userKey.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події на клієнті в форматі UTC |\n| receivedAt | date-time | так | ні | Час отримання події сервером в форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми контракту події |\n| userKey | string | так | так | Анонімний ідентифікатор користувача або сесії |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача |\n| pageUrl | string | так | ні | URL переглянутої сторінки сайту |\n| referrerUrl | string | ні | ні | URL сторінки, з якої прийшов користувач |\n| userAgent | string | ні | так | Рядок User-Agent браузера користувача |\n| deviceType | string | так | ні | Тип пристрою користувача |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"receivedAt\": \"2023-10-27T10:00:01Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"usr_987654321\",\n  \"sequence\": 42,\n  \"pageUrl\": \"https://example.com/products/123\",\n  \"referrerUrl\": \"https://google.com\",\n  \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\",\n  \"deviceType\": \"mobile\"\n}\n```\n\n## Припущення\n- Середнє навантаження становить 1500 подій на секунду.\n- Ідентифікатор користувача є анонімізованим рядком.\n- Дашборд та сервіс сесій можуть читати історію незалежно одне від одного.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля utmCampaign для маркетингових цілей аналітики, сумісна зміна (compatible)\n- Розширення переліку значень поля deviceType новим типом пристрою, сумісна зміна (compatible)\n- Зміна типу поля sequence з integer на long у разі перевищення лічильником максимального значення, ламаюча зміна (breaking)\n\n## Ризики\n- **ordering** (high): Порядок подій може порушуватися при паралельній обробці, якщо споживачі не враховують поле sequence для подій з однаковим userKey. → Налаштувати споживачів session-service та analytics-dashboard на буферизацію та сортування вхідного потоку за полем sequence в межах кожного userKey перед обробкою.\n- **storage** (medium): Обсяг даних при навантаженні 1500 подій/с із retention 7 днів складатиме понад 900 мільйонів повідомлень, що вимагає значного дискового простору в RabbitMQ streams. → Виділити окремий диск з достатнім обсягом та високим IOPS для RabbitMQ та налаштувати моніторинг використання дискового простору.\n- **personal data** (medium): Поля userKey та userAgent містять персональні дані або ідентифікатори, які підпадають під вимоги GDPR щодо захисту даних. → Застосувати хешування до userKey та анонімізацію (маскування) userAgent на стороні collector-api перед публікацією в чергу.\n- **poison messages** (high): Через відсутність підтримки dead letter exchanges у RabbitMQ streams, некоректне повідомлення може призвести до нескінченного циклу помилок у споживача. → Реалізувати логіку обробки помилок із локальним відкладенням (retry-topic) та переміщенням невалідних повідомлень у таблицю DLQ бази даних після вичерпання спроб.\n\n## Факти з бази знань\n- Загальні обов'язкові поля контракту події включають `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey`, `sequence` та основні дані події (наприклад, `pageUrl` для `page.viewed`). [[Контракт події#Які поля обов'язкові?]]\n- Поля `userKey` та `sequence` використовуються як ключ порядку (ID користувача або анонімний ID та номер події в межах цього ключа). [[Контракт події#Які поля обов'язкові?]]\n- Час події (`occurredAt`) фіксує момент на клієнті, а час обробки (`receivedAt`) — момент отримання сервером. [[Час події і час обробки#Чим час події відрізняється від часу обробки]]\n- Метрики краще рахувати за часом події (`occurredAt`), щоб коректно обробляти затримки під час аналізу. [[Час події і час обробки#Чому метрики рахують за часом події]]\n- Для запізнілих подій (якщо час події є раннішим за встановлений watermark) застосовують відкидання, перерахунок попередніх результатів або збереження окремо. [[Watermark#Що робити із запізнілою подією]]\n- За гарантіями доставки виділяють At-most-once (може загубитися), At-least-once (можливі дублікати) та Exactly-once типи. [[Гарантії доставки#Чим відрізняються три типи доставки?]]\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "reliability_reviewer": 1,
+  "consumer_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 2097,
+  "designer": 2207,
+  "reliability_reviewer": 1422,
+  "consumer_reviewer": 1121,
+  "architect": 2303
+ },
+ "seconds": 53.27
+}

@@ -1,0 +1,72 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів. Спроєктуй контракт події й оціни його.",
+ "state": {},
+ "trace": [
+  {
+   "t": 5.58,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [
+    "design_expert({\"request\": \"Design an event contract for a website page view event. Producers: collector API. Consumers: session service, traffic dashboard. Volume: 1500 events/sec. Ordering: important per user (user-based ordering key). Retention: 7 days for recalculating metrics.\"})",
+    "consumer_expert({\"request\": \"Evaluate the schema and consumer needs for a website page view event consumed by a session service and a traffic dashboard. Volume: 1500 events/sec, retention: 7 days.\"})",
+    "reliability_expert({\"request\": \"Assess reliability risks (loss, duplicates, ordering, late events, storage, and PII) for a website page view event stream with 1500 events/sec, 7 days retention, and per-user ordering.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 7.27,
+   "author": "design_expert",
+   "node": "design_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Event Name**: `page.viewed`\n* **Producers**: `collector-api`\n* **Consumers**: `session-service`, `traffic-dashboard`\n* **Volume**: 1500 подій/сек\n* **RabbitMQ Topology**: Super-Stream (для масштабування та послідовної обробки за ключем)\n* **Ordering Key**: `userId` (обов'язкове поле)\n* **Sequence**: `sequence` (обов'язкове ціле число, зростає в межах `userId`)\n* **Retention**: 7 днів (зберігання історії для перерахунку метрик)\n* **Dead Letter Exchange**: Відсутній (характерно для Super-Stream)\n* **Payload Fields (11 полів)**:\n  * `eventId` (uuid, обов'язкове, конверт)\n  * `occurredAt` (date-time UTC, обов'язкове, конверт)\n  * `schemaVersion` (integer, обов'язкове, конверт)\n  * `userId` (string, обов'язкове, ключове поле для впорядкування)\n  * `sequence` (integer, обов'язкове, порядковий номер події користувача)\n  * `sessionId` (string, обов'язкове, ідентифікатор сесії)\n  * `pageUrl` (string, обов'язкове, адреса переглянутої сторінки)\n  * `referrerUrl` (string, опціональне, джерело переходу)\n  * `userAgent` (string, опціональне, інформація про браузер)\n  * `deviceType` (string, обов'язкове, тип пристрою: mobile/desktop)\n  * `loadTimeMs` (integer, опціональне, час завантаження сторінки в мілісекундах)\n* **Припущення**: Персональні дані (IP-адреса) виключені з контракту заради приватності; для аналітики достатньо анонімного `userId` та `userAgent`."
+  },
+  {
+   "t": 11.91,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Оцінка навантаження:** 1500 подій/сек є помірним навантаженням для сучасних брокерів повідомлень (наприклад, Kafka чи RabbitMQ).\n* **Політика збереження (Retention):** 7 днів є достатніми для пакетної обробки дашбордів та відновлення сесій при збоях.\n* **Потреби `session service`:** Потребує низької затримки (low latency) та гарантії порядку подій (`event_timestamp`, `session_id`, `user_id`).\n* **Потреби `traffic dashboard`:** Потребує агрегованих даних за часом, країною, джерелом трафіку та типом пристрою (можна обробляти через стрімінгові сервіси на кшталт Flink/Spark).\n* **Рекомендований формат:** Використання компактного та еволюційного формату (Avro або Protocol Buffers) замість чистого JSON для економії мережі та процесора.\n* **Базова структура схеми (`page_view`):**\n  * `event_id` (string, UUID) — унікальний ідентифікатор події для дедуплікації.\n  * `session_id` (string) — ключове поле для `session service`.\n  * `user_id` (string, optional) — для ідентифікації залогінених користувачів.\n  * `event_timestamp` (int64, epoch ms) — точний час події для хронології.\n  * `page_url` (string) — повна адреса сторінки.\n  * `referrer_url` (string, optional) — джерело переходу для маркетингової аналітики.\n  * `user_agent` (string) — рядок браузера/пристрою для парсингу дашбордом.\n  * `ip_address` (string, optional) — для визначення гео-локації (з урахуванням GDPR).\n* **Стратегія еволюції схем:** Застосовувати `FORWARD_COPENHAGEN` або `FULL` сумісність у Schema Registry, щоб нові поля не ламали старі споживачі.\n* **Захист прав споживачів (GDPR/CCPA):** Додати поле `consent_status` або забезпечити анонімізацію IP-адрес на рівні емітера перед публікацією в чергу."
+  },
+  {
+   "t": 14.48,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Втрата повідомлень (Loss):** Високий ризик через `Publisher Confirms` та `acknowledgments`, якщо вони не увімкнені; також через падіння ноди RabbitMQ без налаштованих `Quorum Queues`.\n* **Дублікати (Duplicates):** Поширений ризик через повторне надсилання клієнтами або сервісами при таймаутах (network partitions, ретраї).\n* **Порядок подій (Ordering):** Гарантія збереження послідовності (`per-user ordering`) складна через паралельну обробку; вимагає єдиної черги на `user_id` або використання `Consistent Hash Exchange`.\n* **Пізні події (Late events):** Ризик потрапляння подій із затримкою через офлайн-режим клієнтів; RabbitMQ не має вбудованої підтримки асинхронного віконного стану (watermarking), як у стрімінгових двигунах.\n* **Зберігання та ємність (Storage):** 1500 подій/сек вимагають значного обсягу диску. 7 днів при середньому розмірі події 1 КБ — це близько 900 ГБ даних, що може призвести до вичерпання дискового простору (`disk_free_limit`).\n* **Конфіденційність (PII):** Повідомлення можуть містити чутливі дані користувачів (`IP`, `cookies`, `user_agent`), що створює ризики порушення безпеки та відповідності регуляціям (GDPR/CCPA).\n* **Рекомендація щодо архітектури:** Використовувати `Quorum Queues` замість класичних для забезпечення високої доступності та стійкості до збоїв.\n* **Рекомендація щодо надійності:** Обов'язкове впровадження `Publisher Confirms` на продюсерах та ручного підтвердження (`manual acknowledgments`, `basic.ack`) на консьюмерах.\n* **Рекомендація щодо порядку:** Для `per-user ordering` маршрутизувати події за хешем `user_id` на конкретні екземпляри черг або партиції.\n* **Рекомендація щодо збереження:** Налаштувати політику видалення (`TTL` та `Lazy Queues`), щоб контролювати споживання пам'яті та диска для 7-денного ретеншену.\n* **Рекомендація щодо PII:** Анонімізувати або хешувати персональні дані (PII) на клієнті або у вхідному API-шлюзі перед публікацією в RabbitMQ."
+  },
+  {
+   "t": 14.48,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 22.98,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено спроєктований контракт події, опис черги та оцінку архітектури від команди експертів.\n\n---\n\n### 1. Контракт події (`page.viewed`)\n\nПодія використовує версіонування схем та містить метадані (конверт) для трасування і бізнес-дані перегляду сторінки.\n\n```json\n{\n  \"$schema\": \"http://json-schema.org/draft-07/schema#\",\n  \"title\": \"PageViewed\",\n  \"type\": \"object\",\n  \"required\": [\n    \"eventId\",\n    \"occurredAt\",\n    \"schemaVersion\",\n    \"userId\",\n    \"sequence\",\n    \"sessionId\",\n    \"pageUrl\",\n    \"deviceType\"\n  ],\n  \"properties\": {\n    \"eventId\": {\n      \"type\": \"string\",\n      \"format\": \"uuid\",\n      \"description\": \"Унікальний ідентифікатор події для дедуплікації\"\n    },\n    \"occurredAt\": {\n      \"type\": \"string\",\n      \"format\": \"date-time\",\n      \"description\": \"Точний час виникнення події в UTC\"\n    },\n    \"schemaVersion\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"description\": \"Версія контракту даних\"\n    },\n    \"userId\": {\n      \"type\": \"string\",\n      \"description\": \"Ідентифікатор користувача (ключ впорядкування)\"\n    },\n    \"sequence\": {\n      \"type\": \"integer\",\n      \"minimum\": 1,\n      \"description\": \"Порядковий номер події в межах користувача\"\n    },\n    \"sessionId\": {\n      \"type\": \"string\",\n      \"description\": \"Ідентифікатор сесії для сервісу сесій\"\n    },\n    \"pageUrl\": {\n      \"type\": \"string\",\n      \"format\": \"uri\",\n      \"description\": \"Адреса переглянутої сторінки\"\n    },\n    \"referrerUrl\": {\n      \"type\": \"string\",\n      \"format\": \"uri\",\n      \"description\": \"Джерело переходу (опціонально)\"\n    },\n    \"userAgent\": {\n      \"type\": \"string\",\n      \"description\": \"Знеособлена інформація про браузер та пристрій\"\n    },\n    \"deviceType\": {\n      \"type\": \"string\",\n      \"enum\": [\"mobile\", \"desktop\", \"tablet\", \"other\"],\n      \"description\": \"Тип пристрою для дашборду\"\n    },\n    \"loadTimeMs\": {\n      \"type\": \"integer\",\n      \"description\": \"Час завантаження сторінки в мілісекундах (опціонально)\"\n    }\n  }\n}\n```\n\n---\n\n### 2. Конфігурація черги (Topology & Retention)\n\n* **Тип черги / Брокер:** **Quorum Queues** (або Super-Stream у RabbitMQ) для високої доступності та стійкості до збоїв.\n* **Ordering Key (Порядок):** Маршрутизація подій здійснюється на основі хешу поля `userId` (наприклад, через Consistent Hash Exchange), що гарантує доставку подій конкретного користувача в строгій хронологічній послідовності до одного споживача.\n* **Retention (Зберігання):** 7 днів. Для цього налаштовується політику збереження на основі часу (`message-ttl`) та об'єму диску, а також використовуються `Lazy Queues` для оптимізації використання оперативної пам'яті при навантаженні.\n\n---\n\n### 3. Оцінка контракту та архітектури\n\n#### ⚙️ Споживачі та навантаження (1500 подій/с)\n* **Навантаження:** 1500 подій/с є помірним показником для сучасних шин даних. За середнього розміру події ~1 КБ потік генерує близько 1.5 МБ/с, а за 7 днів накопичується приблизно **900 ГБ** даних.\n* **Session Service:** Використовує `sessionId` та `userId` для побудови життєвого циклу сесій. Потребує низької затримки.\n* **Traffic Dashboard:** Агрегує метрики (унікальні відвідувачі, перегляди сторінок). Для перерахунку за 7 днів підходить пакетна обробка або стрімінгові платформи (наприклад, Apache Flink / Spark), які зчитують дані з 7-денного архіву черги.\n\n#### 🛡️ Надійність і ризики\n* **Втрата повідомлень:** Щоб уникнути втрати 1500 подій/с, продюсер (`collector-api`) мусить використовувати **Publisher Confirms**, а споживачі — ручне підтвердження (`manual acknowledgments`, `basic.ack`).\n* **Дублікати:** Мережеві збої та ретраї можуть призводити до дублювання подій. Споживачі повинні реалізувати ідемпотентність на основі унікального поля `eventId`.\n* **Порядок подій:** Гарантія порядку в межах користувача забезпечується прив'язкою партиції/черги до `userId`. Проте сервіси мають враховувати можливі пізні події (late events) через нестабільне інтернет-з'єднання умовної клієнтської частини.\n* **Конфіденційність (PII):** Учасники системи повинні уникати передачі чутливих даних (повних IP-адрес, точних геолокацій чи персональних токенів) у відкритому вигляді. Поле `userAgent` має бути знеособленим, а IP-адреси — анонімізованими на рівні `collector-api` перед публікацією в контракті."
+  }
+ ],
+ "llm_calls": {
+  "coordinator": 2,
+  "design_expert": 1,
+  "consumer_expert": 1,
+  "reliability_expert": 1
+ },
+ "tokens": {
+  "coordinator": 4176,
+  "design_expert": 786,
+  "consumer_expert": 655,
+  "reliability_expert": 710
+ },
+ "seconds": 22.99
+}

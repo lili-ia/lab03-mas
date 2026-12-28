@@ -1,0 +1,250 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Система аналітики виявила аномалію: кількість помилок за вікно в одну хвилину перевищила поріг. Подію публікує сервіс потокової обробки. Читають сервіс сповіщень чергових інженерів і вебдашборд, який показує сповіщення за останні 30 днів. Кілька подій на годину.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "error.anomaly.detected",
+   "producer": "stream-processing-service",
+   "consumers": [
+    "on-call-notification-service",
+    "web-dashboard-service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події у форматі UTC.",
+     "example": "2023-10-25T14:30:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події.",
+     "example": "1"
+    },
+    {
+     "name": "serviceName",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Назва сервісу, у якому виявлено аномалію.",
+     "example": "payment-api"
+    },
+    {
+     "name": "errorCount",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Кількість помилок за хв.",
+     "example": "150"
+    },
+    {
+     "name": "threshold",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Поріг помилок, перевищення якого призвело до аномалії.",
+     "example": "100"
+    },
+    {
+     "name": "timeWindowMinutes",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Тривалість вікна аналізу в хвилинах.",
+     "example": "1"
+    },
+    {
+     "name": "severity",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Рівень критичності аномалії.",
+     "example": "HIGH"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "",
+   "retention": "30D",
+   "dead_letter_exchange": "",
+   "rationale": "Тип черги stream вибрано тому, що подію читають кілька незалежних споживачів (сервіс сповіщень та вебдашборд) і вебдашборду потрібно переглядати історію за останній місяць. Зберігання подій налаштовано на 30 днів відповідно до вимоги зберігання даних для дашборду. Порядок подій не має критичного значення для окремих сервісів.",
+   "assumptions": [
+    "Назва сервісу, що публікує подію - stream-processing-service.",
+    "Рівень критичності визначається автоматично за ступенем перевищення порогу.",
+    "Усі сервіси використовують єдиний формат часу UTC."
+   ]
+  },
+  "knowledge": "Нічого не знайдено за запитом щодо події аномалії помилок у потоковій обробці.",
+  "searches": 1,
+  "request": "Система аналітики виявила аномалію: кількість помилок за вікно в одну хвилину перевищила поріг. Подію публікує сервіс потокової обробки. Читають сервіс сповіщень чергових інженерів і вебдашборд, який показує сповіщення за останні 30 днів. Кілька подій на годину.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "Посилання на детальний звіт або логи для розслідування інциденту черговим інженером"
+   ],
+   "evolution": [
+    "Додавання поля description із текстом опису аномалії для вебдашборду (сумісна зміна)",
+    "Додавання масиву прикладу помилок sampleErrors для кращої діагностики (сумісна зміна)",
+    "Зміна типу поля severity зі string на суворий enum або об'єкт із додатковими метаданими (руйнівна зміна)"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "storage",
+     "severity": "medium",
+     "description": "Зберігання подій error.anomaly.detected протягом 30 днів у RabbitMQ streams для web-dashboard-service може призвести до надмірного споживання дискового простору брокера повідомлень.",
+     "mitigation": "Налаштувати обмеження розміру retention на рівні RabbitMQ stream або перенести архівне зберігання для web-dashboard-service у виділену базу даних через консьюмер."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене або некоректне повідомлення error.anomaly.detected заблокує обробку в on-call-notification-service при нескінченних спробах читання.",
+     "mitigation": "Реалізувати логіку обробки помилок утиліти dead-letter у коді консьюмера on-call-notification-service з фіксацією offset для збойного повідомлення після кількох невдалих спроб."
+    },
+    {
+     "category": "duplicates",
+     "severity": "low",
+     "description": "Stream-processing-service може повторно надіслати подію error.anomaly.detected при збої мережі, що спричинить дублювання сповіщень для чергових інженерів.",
+     "mitigation": "Використовувати field eventId у консьюмері on-call-notification-service для дедуплікації сповіщень за допомогою унікального індексу або Redis кешу з TTL."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події error.anomaly.detected\n\n- Публікує: stream-processing-service\n- Читають: on-call-notification-service; web-dashboard-service\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 30D\n- Dead letter exchange: немає\n\nТип черги stream вибрано тому, що подію читають кілька незалежних споживачів (сервіс сповіщень та вебдашборд) і вебдашборду потрібно переглядати історію за останній місяць. Зберігання подій налаштовано на 30 днів відповідно до вимоги зберігання даних для дашборду. Порядок подій не має критичного значення для окремих сервісів.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| serviceName | string | так | ні | Назва сервісу, у якому виявлено аномалію. |\n| errorCount | integer | так | ні | Кількість помилок за хв. |\n| threshold | integer | так | ні | Поріг помилок, перевищення якого призвело до аномалії. |\n| timeWindowMinutes | integer | так | ні | Тривалість вікна аналізу в хвилинах. |\n| severity | string | так | ні | Рівень критичності аномалії. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"serviceName\": \"payment-api\",\n  \"errorCount\": 150,\n  \"threshold\": 100,\n  \"timeWindowMinutes\": 1,\n  \"severity\": \"HIGH\"\n}\n```\n\n## Припущення\n- Назва сервісу, що публікує подію - stream-processing-service.\n- Рівень критичності визначається автоматично за ступенем перевищення порогу.\n- Усі сервіси використовують єдиний формат часу UTC.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Посилання на детальний звіт або логи для розслідування інциденту черговим інженером\n\nЕволюція схеми:\n- Додавання поля description із текстом опису аномалії для вебдашборду (сумісна зміна)\n- Додавання масиву прикладу помилок sampleErrors для кращої діагностики (сумісна зміна)\n- Зміна типу поля severity зі string на суворий enum або об'єкт із додатковими метаданими (руйнівна зміна)\n\n## Ризики\n- **storage** (medium): Зберігання подій error.anomaly.detected протягом 30 днів у RabbitMQ streams для web-dashboard-service може призвести до надмірного споживання дискового простору брокера повідомлень. → Налаштувати обмеження розміру retention на рівні RabbitMQ stream або перенести архівне зберігання для web-dashboard-service у виділену базу даних через консьюмер.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене або некоректне повідомлення error.anomaly.detected заблокує обробку в on-call-notification-service при нескінченних спробах читання. → Реалізувати логіку обробки помилок утиліти dead-letter у коді консьюмера on-call-notification-service з фіксацією offset для збойного повідомлення після кількох невдалих спроб.\n- **duplicates** (low): Stream-processing-service може повторно надіслати подію error.anomaly.detected при збої мережі, що спричинить дублювання сповіщень для чергових інженерів. → Використовувати field eventId у консьюмері on-call-notification-service для дедуплікації сповіщень за допомогою унікального індексу або Redis кешу з TTL.\n\n## Факти з бази знань\nНічого не знайдено за запитом щодо події аномалії помилок у потоковій обробці.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 1.45,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"аналітика аномалія помилки брокер черга подія\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 1.76,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 2.15,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нічого не знайдено за запитом щодо події аномалії помилок у потоковій обробці."
+  },
+  {
+   "t": 10.27,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"error.anomaly.detected\",\n  \"producer\": \"stream-processing-service\",\n  \"consumers\": [\n    \"on-call-notification-service\",\n    \"web-dashboard-service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC.\",\n      \"example\": \"2023-10-25T14:30:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"serviceName\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Назва сервісу, у якому виявлено аномалію.\",\n      \"example\": \"payment-api\"\n    },\n    {\n      \"name\": \"errorCount\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Кількість помилок за хв.\",\n      \"example\": \"150\"\n    },\n    {\n      \"name\": \"threshold\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Поріг помилок, перевищення якого призвело до аномалії.\",\n      \"example\": \"100\"\n    },\n    {\n      \"name\": \"timeWindowMinutes\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Тривалість вікна аналізу в хвилинах.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"severity\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Рівень критичності аномалії.\",\n      \"example\": \"HIGH\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"\",\n  \"retention\": \"30D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Тип черги stream вибрано тому, що подію читають кілька незалежних споживачів (сервіс сповіщень та вебдашборд) і вебдашборду потрібно переглядати історію за останній місяць. Зберігання подій налаштовано на 30 днів відповідно до вимоги зберігання даних для дашборду. Порядок подій не має критичного значення для окремих сервісів.\",\n  \"assumptions\": [\n    \"Назва сервісу, що публікує подію - stream-processing-service.\",\n    \"Рівень критичності визначається автоматично за ступенем перевищення порогу.\",\n    \"Усі сервіси використовують єдиний формат часу UTC.\"\n  ]\n}"
+  },
+  {
+   "t": 10.28,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 11.57,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"Посилання на детальний звіт або логи для розслідування інциденту черговим інженером\"\n  ],\n  \"evolution\": [\n    \"Додавання поля description із текстом опису аномалії для вебдашборду (сумісна зміна)\",\n    \"Додавання масиву прикладу помилок sampleErrors для кращої діагностики (сумісна зміна)\",\n    \"Зміна типу поля severity зі string на суворий enum або об'єкт із додатковими метаданими (руйнівна зміна)\"\n  ]\n}"
+  },
+  {
+   "t": 12.05,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"storage\",\n      \"severity\": \"medium\",\n      \"description\": \"Зберігання подій error.anomaly.detected протягом 30 днів у RabbitMQ streams для web-dashboard-service може призвести до надмірного споживання дискового простору брокера повідомлень.\",\n      \"mitigation\": \"Налаштувати обмеження розміру retention на рівні RabbitMQ stream або перенести архівне зберігання для web-dashboard-service у виділену базу даних через консьюмер.\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"high\",\n      \"description\": \"Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене або некоректне повідомлення error.anomaly.detected заблокує обробку в on-call-notification-service при нескінченних спробах читання.\",\n      \"mitigation\": \"Реалізувати логіку обробки помилок утиліти dead-letter у коді консьюмера on-call-notification-service з фіксацією offset для збойного повідомлення після кількох невдалих спроб.\"\n    },\n    {\n      \"category\": \"duplicates\",\n      \"severity\": \"low\",\n      \"description\": \"Stream-processing-service може повторно надіслати подію error.anomaly.detected при збої мережі, що спричинить дублювання сповіщень для чергових інженерів.\",\n      \"mitigation\": \"Використовувати field eventId у консьюмері on-call-notification-service для дедуплікації сповіщень за допомогою унікального індексу або Redis кешу з TTL.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 12.05,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 13.2,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 13.2,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 13.21,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події error.anomaly.detected\n\n- Публікує: stream-processing-service\n- Читають: on-call-notification-service; web-dashboard-service\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 30D\n- Dead letter exchange: немає\n\nТип черги stream вибрано тому, що подію читають кілька незалежних споживачів (сервіс сповіщень та вебдашборд) і вебдашборду потрібно переглядати історію за останній місяць. Зберігання подій налаштовано на 30 днів відповідно до вимоги зберігання даних для дашборду. Порядок подій не має критичного значення для окремих сервісів.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| serviceName | string | так | ні | Назва сервісу, у якому виявлено аномалію. |\n| errorCount | integer | так | ні | Кількість помилок за хв. |\n| threshold | integer | так | ні | Поріг помилок, перевищення якого призвело до аномалії. |\n| timeWindowMinutes | integer | так | ні | Тривалість вікна аналізу в хвилинах. |\n| severity | string | так | ні | Рівень критичності аномалії. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"serviceName\": \"payment-api\",\n  \"errorCount\": 150,\n  \"threshold\": 100,\n  \"timeWindowMinutes\": 1,\n  \"severity\": \"HIGH\"\n}\n```\n\n## Припущення\n- Назва сервісу, що публікує подію - stream-processing-service.\n- Рівень критичності визначається автоматично за ступенем перевищення порогу.\n- Усі сервіси використовують єдиний формат часу UTC.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Посилання на детальний звіт або логи для розслідування інциденту черговим інженером\n\nЕволюція схеми:\n- Додавання поля description із текстом опису аномалії для вебдашборду (сумісна зміна)\n- Додавання масиву прикладу помилок sampleErrors для кращої діагностики (сумісна зміна)\n- Зміна типу поля severity зі string на суворий enum або об'єкт із додатковими метаданими (руйнівна зміна)\n\n## Ризики\n- **storage** (medium): Зберігання подій error.anomaly.detected протягом 30 днів у RabbitMQ streams для web-dashboard-service може призвести до надмірного споживання дискового простору брокера повідомлень. → Налаштувати обмеження розміру retention на рівні RabbitMQ stream або перенести архівне зберігання для web-dashboard-service у виділену базу даних через консьюмер.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене або некоректне повідомлення error.anomaly.detected заблокує обробку в on-call-notification-service при нескінченних спробах читання. → Реалізувати логіку обробки помилок утиліти dead-letter у коді консьюмера on-call-notification-service з фіксацією offset для збойного повідомлення після кількох невдалих спроб.\n- **duplicates** (low): Stream-processing-service може повторно надіслати подію error.anomaly.detected при збої мережі, що спричинить дублювання сповіщень для чергових інженерів. → Використовувати field eventId у консьюмері on-call-notification-service для дедуплікації сповіщень за допомогою унікального індексу або Redis кешу з TTL.\n\n## Факти з бази знань\nНічого не знайдено за запитом щодо події аномалії помилок у потоковій обробці.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 1272,
+  "designer": 1351,
+  "consumer_reviewer": 1028,
+  "reliability_reviewer": 1281,
+  "architect": 2089
+ },
+ "seconds": 13.21
+}

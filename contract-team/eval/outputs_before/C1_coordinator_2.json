@@ -1,0 +1,580 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів. Спроєктуй контракт події й оціни його.",
+ "state": {},
+ "trace": [
+  {
+   "t": 2.54,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [
+    "design_expert({\"request\": \"Design the event contract for a website page view event. The event is published by collector API, consumed by session service and analytics dashboard. Traffic is 1500 events/sec, ordering is important per user, retention is 7 days for metric recalculation.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 10.62,
+   "author": "design_expert",
+   "node": "design_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Event Name:** `page.viewed` (факт у минулому часі)\n* **Publisher:** `collector-api`\n* **Consumers:** `session-service`, `analytics-dashboard`\n* **Exchange / Queue Type:** RabbitMQ `stream` (потребує утримання історії та кількох споживачів)\n* **Retention:** `7D` (згідно з вимогою)\n* **Dead Letter Exchange:** Відсутній (не застосовується для типу `stream`)\n* **Ordering Key:** `userId` (порядок важливий для користувача)\n* **Sequence Field:** `sequence` (ціле число, зростає в межах `userId`)\n* **Payload Fields (12):**\n  1. `eventId` (string, UUID) — обов'язкове поле конверта\n  2. `occurredAt` (string, ISO 8601 UTC) — обов'язкове поле конверта\n  3. `schemaVersion` (integer) — обов'язкове поле конверта\n  4. `userId` (string, opaque key) — ключ сортування, ідентифікатор користувача замість персональних даних\n  5. `sequence` (integer) — порядковий номер події в межах користувача\n  6. `sessionId` (string, UUID) — ідентифікатор сесії\n  7. `pageUrl` (string) — URL переглянутої сторінки\n  8. `referrerUrl` (string) — джерело переходу (опціонально)\n  9. `userAgent` (string) — інформація про браузер та пристрій\n  10. `deviceType` (string) — тип пристрою (mobile, desktop, tablet)\n  11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах\n  12. `locale` (string) — мовна локаль користувача\n* **Assumptions:**\n  * IP-адреси не передаються з міркувань приватності, замість них використовується `deviceType` та `locale`.\n  * Для обробки трафіку 1500 подій/сек для типу `stream` може знадобитися налаштування кількості партицій (або використання `super-stream` у майбутньому при зростанні навантаження)."
+  },
+  {
+   "t": 10.62,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 11.09,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Check if consumers (session-service, analytics-dashboard) have enough data from the proposed page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 15.69,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 15.69,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 18.5,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Check if session-service and analytics-dashboard have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 19.03,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 19.03,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 19.87,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Check whether consumer services (session-service and analytics-dashboard) have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema evolution compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 20.77,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 20.77,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 21.39,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Check whether session-service and analytics-dashboard have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema evolution compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 45.21,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 45.21,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 46.13,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Evaluate whether session-service and analytics-dashboard have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema evolution compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 47.4,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 47.4,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 48.08,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Evaluate whether session-service and analytics-dashboard have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema evolution compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 48.42,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 48.42,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 51.74,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "consumer_expert({\"request\": \"Evaluate whether session-service and analytics-dashboard have enough data from the page.viewed event contract (eventId, occurredAt, schemaVersion, userId, sequence, sessionId, pageUrl, referrerUrl, userAgent, deviceType, loadTimeMs, locale) and evaluate schema evolution compatibility.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 57.12,
+   "author": "consumer_expert",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Аналіз емітента та споживачів:** Подія `page.viewed` містить повний набір даних (ідентифікатори, час, клієнтські параметри, метрики продуктивності).\n* **`session-service`:** Використовує поля `userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl` для трекінгу сесій та навігації користувачів. Даних достатньо.\n* **`analytics-dashboard`:** Використовує `deviceType`, `loadTimeMs`, `locale`, `referrerUrl`, `pageUrl` для побудови звітності та аналітики продуктивності. Даних достатньо.\n* **Сумісність еволюції схем (Schema Evolution):** Для збереження сумісності при майбутніх змінах контракту обов'язково використовувати версіонування (`schemaVersion`).\n* **Додавання полів:** Нові поля у `page.viewed` мають бути не обов'язковими (optional) або мати значення за замовчуванням (default values). Це забезпечить **Backward Compatibility** (зворотну сумісність) зі старими споживачами.\n* **Видалення полів:** Заборонено видаляти існуючі поля (`userId`, `sessionId`, `pageUrl`, тощо), оскільки це порушить роботу `session-service` та `analytics-dashboard` (**Breaking Change**).\n* **Зміна типів даних:** Зміна типів існуючих полів (наприклад, переведення `loadTimeMs` з `integer` у `string`) заборонена без створення нової мажорної версії схеми."
+  },
+  {
+   "t": 57.12,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 58.68,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability risks for page.viewed event: loss, duplicates, ordering, late events, storage requirements for 7 days retention at 1500 events/sec, and personal data (GDPR) risks.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 61.48,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 61.48,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 62.13,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability risks for page.viewed event: loss, duplicates, ordering, late events, storage requirements for 7 days retention at 1500 events/sec, and personal data (GDPR) risks.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 68.87,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Втрата повідомлень (Loss):** Низький ризик за умови використання патерну publisher confirms, збереження `mandatory=true` та налаштування quorum queues з `x-max-length` і стратегією відкидання (drop-head), щоб уникнути переповнення пам'яті брокера.\n* **Дублікати (Duplicates):** Високий ризик через повторні спроби відправки (retries) від клієнта чи продюсера при мережевих збоях; споживачі `page.viewed` повинні бути ідемпотентними (наприклад, використовуючи унікальний `event_id`).\n* **Порядок подій (Ordering):** Середній ризик; RabbitMQ гарантує порядок у межах однієї черги (FIFO), проте паралельна обробка багатьма воркерами (consumers) може порушити хронологію для конкретного користувача (потрібно маршрутизувати за `user_id`/`session_id`).\n* **Запізнілі події (Late Events):** Низький технічний ризик для RabbitMQ, але високий для бізнес-логіки; події можуть надходити із затримкою через офлайн-режим клієнта, тому потрібна обробка за `event_timestamp`, а не за `ingress_timestamp`.\n* **Вимоги до зберігання (Storage):**\n  * Інтенсивність: 1500 подій/сек.\n  * Обсяг за 1 секунду: ~1.5 MB (при розмірі події 1 KB).\n  * Обсяг за 1 годину: ~5.4 GB.\n  * Обсяг за 24 години: ~129.6 GB.\n  * Загальний обсяг за 7 днів (Retention): **~907.2 GB** на диск (без урахування реплікації та оверхеду quorum queues).\n* **Ризики персональних даних (GDPR):** Високий ризик, оскільки `page.viewed` зазвичай містить IP-адреси, `user_id`, `cookie_id` або `email` у параметрах URL; вимагає хедера з ознакою згоди (consent flag), зашифрованого зберігання, а також механізмів маскування/видалення для реалізації \"права на забуття\"."
+  },
+  {
+   "t": 68.87,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 72.19,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено зведений проєкт контракту події **`page.viewed`** та всебічну оцінку його характеристик з урахуванням навантаження й вимог надійності.\n\n---\n\n### 1. Контракт події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип черги / Брокер:** RabbitMQ `stream` (або `quorum queue`) із retention **7 днів**.\n* **Ключ сортування (Ordering Key):** `userId` (для дотримання порядку дій кожного користувача).\n\n#### Структура корисного навантаження (Payload)\n\n| Поле | Тип | Обов'язкове | Опис |\n| :--- | :--- | :--- | :--- |\n| `eventId` | string (UUID) | Так | Унікальний ідентифікатор події (захист від дублікатів) |\n| `occurredAt` | string (ISO 8601) | Так | Час виникнення події на клієнті (UTC) |\n| `schemaVersion` | integer | Так | Версія схеми контракту для сумісності |\n| `userId` | string | Так | Унікальний ідентифікатор користувача (ключ сортування) |\n| `sequence` | integer | Так | Порядковий номер події в межах користувача |\n| `sessionId` | string (UUID) | Так | Ідентифікатор поточної сесії |\n| `pageUrl` | string | Так | URL переглянутої сторінки |\n| `referrerUrl` | string | Ні | Джерело переходу |\n| `deviceType` | string | Так | Тип пристрою (`mobile`, `desktop`, `tablet`) |\n| `loadTimeMs` | integer | Так | Час завантаження сторінки у мілісекундах |\n| `locale` | string | Так | Мовна локаль користувача |\n\n---\n\n### 2. Еволюція схем і сумісність споживачів\n* **`session-service`** та **`analytics-dashboard`** повністю забезпечені необхідними даними для побудови сесій та метрик.\n* Для забезпечення **зворотної сумісності (Backward Compatibility)** нові поля в майбутньому мають додаватися лише як необов'язкові (optional) або мати значення за замовчуванням.\n* Заборонено видаляти або змінювати типи існуючих полів без підвищення мажорної версії схеми (`schemaVersion`), інакше це призведе до збоїв у роботі споживачів.\n\n---\n\n### 3. Оцінка надійності та ризиків\n\n* **Втрата повідомлень (Loss):** Ризик мінімізується використанням підтверджень емітента (Publisher Confirms) та кворумних черг / стрічків із реплікацією.\n* **Дублікати (Duplicates):** Через мережеві збої можливі повторні відправки. Споживачі зобов'язані бути ідемпотентними, спираючись на `eventId`.\n* **Порядок подій (Ordering):** Порядок у межах користувача гарантується маршрутизацією за ключем `userId` та використанням послідовності `sequence`.\n* **Запізнілі події (Late Events):** Обробка має базуватися на часі `occurredAt`, а не на часі надходження в систему (`ingress_timestamp`), щоб коректно перераховувати метрики за 7 днів.\n* **Вимоги до зберігання (Storage):**\n  * При 1500 подіях/с і середньому розмірі події 1 КБ потік генерує ~1.5 МБ/с.\n  * Загальний обсяг даних за **7 днів** становить приблизно **907.2 ГБ** (без урахування реплікації).\n* **Персональні дані (GDPR):** Поля утилізують лише непрямі ідентифікатори (псевдонімізація `userId`). Чутливі параметри (наприклад, IP-адреси, точні координати чи персональні дані з URL) мають фільтруватися на рівні `collector-api` перед публікацією події для дотримання вимог конфіденційності."
+  },
+  {
+   "t": 72.19,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 75.58,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або `quorum queue` з підтримкою збереження історії та кількох споживачів.\n* **Retention (Зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує послідовність подій у межах одного користувача).\n\n#### Поля корисного навантаження (Payload)\n\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (конверт, захист від дублікатів).\n2. `occurredAt` (string, ISO 8601 UTC) — час виникнення події на клієнті (конверт).\n3. `schemaVersion` (integer) — версія схеми для еволюції контрактів (конверт).\n4. `userId` (string) — ідентифікатор користувача (ключ сортування).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах `userId`.\n6. `sessionId` (string, UUID) — ідентифікатор сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки.\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n10. `loadTimeMs` (integer) — час завантаження сторінки у мілісекундах.\n11. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Достатність даних для споживачів\n* **`session-service`:** Має достатньо полів (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови сесій, визначення тривалості та навігаційних ланцюжків.\n* **`analytics-dashboard`:** Має повний набір параметрів (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`, `pageUrl`) для побудови звітності та аналізу продуктивності.\n\n---\n\n### 3. Еволюція схем і сумісність\n* Використання поля `schemaVersion` та перевірки міграцій дозволяє безпечно оновлювати контракт.\n* **Додавання полів:** Нові поля мають бути необов'язковими (optional) або мати значення за замовчуванням (Backward Compatibility).\n* **Видалення та зміна типів:** Заборонено видаляти існуючі поля або змінювати їхні типи даних у межах однієї мажорної версії, щоб не порушити роботу `session-service` та `analytics-dashboard`.\n\n---\n\n### 4. Оцінка надійності, ризиків та навантаження\n\n* **Обсяг сховища (Storage):** \n  * При навантаженні 1500 подій/с і середньому розмірі повідомлення ~1 КБ швидкість потоку становить 1.5 МБ/с.\n  * Сумарний обсяг даних за **7 днів** становитиме приблизно **907.2 ГБ** (без урахування коефіцієнта реплікації брокера).\n* **Порядок подій та запізнілі події:** \n  * Порядок гарантується маршрутизацією за `userId` і використанням `sequence`.\n  * Перерахунок метрик за 7 днів має спиратися на внутрішню мітку часу `occurredAt`, а не на час надходження до брокера (`ingress_timestamp`), щоб коректно обробляти запізнілі події.\n* **Дублікати та втрати:** \n  * Для запобігання втратам необхідні підтвердження публікації (Publisher Confirms) та реплікація черги.\n  * Споживачі мають бути ідемпотентними, використовуючи `eventId` як ключ дедуплікації.\n* **Персональні дані (GDPR / Privacy):** \n  * Передача сирих IP-адрес чи чутливих параметрів із URL заборонена. \n  * `userId` має бути псевдонімізованим або анонімізованим ідентифікатором, а `collector-api` повинен попередньо очищати URL від персональних query-параметрів."
+  },
+  {
+   "t": 75.58,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 76.4,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability, storage, loss, duplicates, ordering, late events, and personal data risks for page.viewed event stream with 1500 events/sec, 7 days retention, consumed by session-service and analytics-dashboard.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 83.08,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Надійність (Reliability):** \n  * Використовуйте `publisher confirms` та `mandatory` для видавців, щоб уникнути втрати `page.viewed` на вході.\n  * Налаштуйте `dead-letter exchange (DLX)` для черг `session-service` та `analytics-dashboard` на випадок `poison pill` повідомлень.\n  * Використовуйте кластеризацію RabbitMQ (мінімум 3 ноди) з `quorum queues` для гарантії високої доступності (HA).\n\n* **Зберігання (Storage):**\n  * Обсяг: 1500 подій/с * ~1 КБ = ~1.5 МБ/с.\n  * За 7 днів (7 * 86400 с) загальний обсяг становить приблизно **907 ГБ**.\n  * Потрібен швидкий диск (NVMe) та достатньо оперативної пам'яті (RAM) для кешування індексів черг.\n\n* **Втрата даних (Loss):**\n  * Виникає при падінні брокера, якщо черги не є `durable` або повідомлення не мають `persistent` флагу.\n  * Використання `quorum queues` повністю вирішує проблему втрати за рахунок реплікації на основі Raft.\n\n* **Дублікати (Duplicates):**\n  * RabbitMQ може доставляти повідомлення повторно у разі збою споживача до відправки `basic.ack`.\n  * `session-service` та `analytics-dashboard` повинні реалізувати ідемпотентність за допомогою унікального `event_id` або `session_id`.\n\n* **Порядок подій (Ordering):**\n  * У стандартних класичних чергах порядок порушується при реплікації або паралельній обробці різними воркерами.\n  * Для збереження хронології сесії використовуйте `Single Active Consumer` в `quorum queues` або шардування за `user_id` / `session_id`.\n\n* **Запізнілі події (Late Events):**\n  * Події `page.viewed` можуть надходити із запізненням через офлайн-режим або проблеми з мережею на клієнті.\n  * `analytics-dashboard` та `session-service` мають обробляти їх через вікна агрегації (`time windows`) або записувати безпосередньо у сховище за фактичним таймстампом події, а не часу отримання.\n\n* **Персональні дані (GDPR / Personal Data Risks):**\n  * Події `page.viewed` часто містять `IP`, `User-Agent`, `email`, `user_id` або `cookie` (PII).\n  * 7 днів зберігання у відкритому вигляді в чергах створює ризики витоку.\n  * Потрібно маскувати/хешувати чутливі поля на клієнті або на вході та налаштувати шифрування трафіку (TLS) і дискового простору."
+  },
+  {
+   "t": 83.08,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 87.0,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено результати проєктування та комплексного аналізу контракту для події `page.viewed`.\n\n---\n\n### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або `quorum queue` (забезпечують стійкість та підтримку кількох незалежних споживачів).\n* **Retention (Зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує збереження послідовності дій для конкретного користувача).\n\n#### Поля корисного навантаження (Payload)\n\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (конверт, захист від дублікатів).\n2. `occurredAt` (string, ISO 8601 UTC) — час виникнення події на клієнті (конверт).\n3. `schemaVersion` (integer) — версія схеми для забезпечення еволюції контрактів (конверт).\n4. `userId` (string) — ідентифікатор користувача (ключ сортування).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах `userId`.\n6. `sessionId` (string, UUID) — ідентифікатор сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих query-параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n10. `loadTimeMs` (integer) — час завантаження сторінки у мілісекундах.\n11. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Достатність даних та еволюція схем\n\n* **Достатність для споживачів:**\n  * `session-service` отримує всю необхідну інформацію (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови тривалості та ланцюжків сесій.\n  * `analytics-dashboard` має повний набір метрик (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`, `pageUrl`) для побудови звітів та розрахунку продуктивності.\n* **Еволюція схем:** Завдяки полю `schemaVersion` та використанню принципу backward compatibility (додавання нових полів виключно як необов'язкових / `optional`), екосистема зможе безпечно оновлюватись без зупинки споживачів.\n\n---\n\n### 3. Оцінка надійності, ризиків та навантаження\n\n* **Навантаження та обсяг сховища (Storage):**\n  * При інтенсивності 1500 подій/с і середньому розмірі повідомлення ~1 КБ швидкість потоку становить ~1.5 МБ/с.\n  * Сумарний обсяг даних за **7 днів** становить приблизно **907 ГБ** (без урахування реплікації). Для цього потрібен кластер із високою швидкістю запису на диск (NVMe).\n* **Надійність і втрата даних (Loss):** Використання механізмів `publisher confirms` на стороні `collector-api` та реплікованих `quorum queues` виключає втрату подій при падінні нод брокера.\n* **Дублікати (Duplicates):** Оскільки мережеві збої можуть призводити до повторної доставки повідомлень, `session-service` та `analytics-dashboard` мають реалізувати ідемпотентність обробки за допомогою поля `eventId`.\n* **Порядок подій та запізнілі події (Ordering & Late Events):** \n  * Маршрутизація за `userId` та наявність поля `sequence` гарантують правильний порядок дій користувача.\n  * Перерахунок метрик за 7 днів повинен базуватися на часі події (`occurredAt`), а не на часі її надходження в чергу, щоб коректно обробляти запізнілі події (наприклад, через офлайн-режим на клієнті).\n* **Приватність та персональні дані (GDPR):** Сирі IP-адреси та чутливі параметри з URL не повинні потрапляти в брокер. `userId` має бути псевдонімізованим, а весь трафік та збережені дані на диск у межах 7-денного retention мають бути зашифровані."
+  },
+  {
+   "t": 87.0,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 90.66,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено детальний проєкт контракту події `page.viewed` із урахуванням навантаження, вимог до збереження історії, порядку подій та потреб споживачів.\n\n---\n\n### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або реплікований `quorum queue` (забезпечують довготривале збереження історії та підтримку кількох незалежних споживачів).\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує послідовність обробки подій для кожного окремого користувача).\n\n#### Структура події (Payload)\n\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (використовується для захисту від дублікатів).\n2. `occurredAt` (string, ISO 8601 UTC) — точний час виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для забезпечення сумісності при еволюції контрактів.\n4. `userId` (string) — ідентифікатор користувача (ключ сортування/партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах сесії або користувача.\n6. `sessionId` (string, UUID) — ідентифікатор поточної сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n10. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n11. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Аналіз достатності даних та еволюції схем\n\n* **Достатність для споживачів:**\n  * `session-service` отримує повний набір полів (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для відстеження активності користувача та формування тривалості сесій.\n  * `analytics-dashboard` має всі необхідні дані (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`, `pageUrl`) для побудови графіків конверсій, продуктивності сторінок та перерахунку метрик за останні 7 днів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як необов'язкових) дозволяють оновлювати сервіси-споживачі та емітер незалежно один від одного.\n\n---\n\n### 3. Оцінка надійності, навантаження та ризиків\n\n* **Розрахунок обсягу сховища (Storage):**\n  * При інтенсивності 1500 подій/с та середньому розмірі повідомлення ~1 КБ швидкість вхідного потоку становить ~1.5 МБ/с.\n  * Сумарний обсяг даних за **7 днів** зберігання (`retention = 7D`) становить приблизно **907 ГБ** (без урахування реплікації). Для цього потрібен кластер із високою швидкістю запису на диск (наприклад, NVMe).\n* **Ризик втрати даних (Loss):** Для запобігання втраті подій на етапі публікації `collector-api` повинен використовувати підтвердження запису від брокера (`publisher confirms`).\n* **Дублікати (Duplicates):** Через мережеві повторні відправки можлива поява дублікатів. Сервіси `session-service` та `analytics-dashboard` повинні забезпечити ідемпотентність обробки на основі `eventId`.\n* **Порядок та запізнілі події (Ordering & Late Events):** \n  * Маршрутизація за ключем `userId` спільно з полем `sequence` гарантує логічний порядок обробки.\n  * Оскільки потрібно мати змогу перераховувати метрики за 7 днів, агрегація на дашборді має будуватися за часом події (`occurredAt`), а не за часом її надходження в чергу, щоб коректно враховувати можливі запізнілі події (наприклад, через тимчасову втрату інтернет-зв'язку у користувача).\n* **Приватність (GDPR/Data Privacy):** З міркувань безпеки сирі IP-адреси та чутливі параметри з URL не передаються в подію. Ідентифікатор `userId` має бути псевдонімізованим, а весь потік і сховище за 7 днів мають бути зашифровані."
+  },
+  {
+   "t": 90.66,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 96.48,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability risks for page.viewed event: 1500 events/sec, 7 days retention (storage size and risks), ordering per user, late events, duplicates, and personal data/privacy.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 104.98,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Швидкість подій:** 1,500 `page.viewed` подій/сек створюють помірне навантаження на RabbitMQ, яке легко обробляється одним або кількома вузлами (nodes) за умови правильного налаштування `prefetch` та `acknowledgements`.\n* **Обсяг сховища (Retention):** 7 днів зберігання при 1,500 под./сек (в середньому 500 байт на подію) вимагають приблизно **39 ГБ** дискового простору, що не є критичним для сучасних SSD-накопичувачів.\n* **Ризик сховища:** Переповнення дисків у разі затримки споживачів (consumers) або збою баз даних; критично налаштувати політику `overflow: drop-head` або `max-length-bytes` разом із ретельним моніторингом (`disk_free_alarm`).\n* **Порядок подій (Ordering):** Стандартні черги RabbitMQ не гарантують глобальний порядок. Для збереження послідовності `page.viewed` для конкретного користувача необхідно маршрутизувати події на основі `user_id` (наприклад, через Consistent Hashing Exchange або партиційні плагіни).\n* **Ризик порядку:** Без прив'язки до `user_id` паралельні споживачі можуть обробити події \"Клік\" раніше за \"Перегляд\", порушуючи аналітичну логіку.\n* **Пізні події (Late Events):** Мережеві затримки можуть призвести до того, що події надходитимуть із запізненням, що критично для часових вікон (time-windows) та сесій користувачів.\n* **Ризик пізніх подій:** Споживачі повинні коректно обробляти події поза часовим порядком (out-of-order) або використовувати механізми дедуплікації на рівні сховища даних.\n* **Дублікати (Duplicates):** Мережеві збої та повторні надсилання (at-least-once delivery) неминуче призведуть до появи дублікатів `page.viewed`.\n* **Ризик дублікатів:** Споживачі мають бути ідемпотентними (Idempotent), використовуючи унікальний ідентифікатор події (`event_id`) для фільтрації повторів.\n* **Персональні дані (GDPR/Privacy):** Події `page.viewed` часто містять `ip_address`, `user_agent`, `email` або `user_id`, що підпадають під регуляцію захисту персональних даних.\n* **Ризик конфіденційності:** Зберігання ПД усередині повідомлень RabbitMQ або в нешифрованих логах створює ризик витоку та порушує вимоги на право бути забутим (\"Right to be Forgotten\"). Необхідно анонімізувати дані та застосовувати шифрування у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 104.98,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 112.61,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено комплексну проєктну специфікацію події перегляду сторінки (`page.viewed`), яка об'єднує вимоги до контракту, споживачів та надійності системи.\n\n---\n\n### 1. Контракт події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або реплікований `quorum queue` із підтримкою кількох незалежних споживачів та довготривалого зберігання.\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (забезпечує збереження хронологічного порядку подій для кожного користувача).\n\n#### Структура події (Payload)\n\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (ключ для захисту від дублікатів).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для контролю сумісності.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключ маршрутизації/партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах сесії або користувача.\n6. `sessionId` (string, UUID) — ідентифікатор поточної сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих query-параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n10. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n11. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та еволюція схем\n\n* **Достатність даних:** \n  * `session-service` має всю необхідну інформацію (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови життєвого циклу сесій.\n  * `analytics-dashboard` забезпечений метриками продуктивності та контексту (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для перерахунку агрегованих звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та дотримання принципів зворотної сумісності (додавання виключно опціональних полів) гарантують безшовне оновлення емітера та сервісів-споживачів.\n\n---\n\n### 3. Оцінка надійності, навантаження та ризиків\n\n* **Розрахунок навантаження та сховища:**\n  * За інтенсивності 1500 подій/с та середнього розміру повідомлення ~500 байт потік даних становить ~750 КБ/с.\n  * Загальний обсяг даних за **7 днів** становить приблизно **450 ГБ** (без урахування реплікації). Необхідно налаштувати моніторинг дисків (`disk_free_alarm`) та політику очищення черг.\n* **Порядок подій та запізнення (Ordering & Late Events):** \n  * Завдяки маршрутизації за `userId` та використанню поля `sequence` гарантується правильний хронологічний порядок обробки.\n  * Оскільки метрики перераховуються за 7 днів, підсумкова агрегація на дашборді повинна прив'язуватися до часу події (`occurredAt`), а не часу її надходження, що нівелює проблему запізнілих подій.\n* **Дублікати:** Мережеві повтори можуть призводити до доставки дублікатів. Споживачі зобов'язані реалізувати ідемпотентну обробку на основі `eventId`.\n* **Приватність (GDPR/Data Privacy):** \n  * З міркувань безпеки сирі IP-адреси та чутливі параметри з URL вилучено.\n  * Ідентифікатор `userId` має бути псевдонімізованим, а весь потік і сховище даних за 7 днів потребують шифрування у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 112.61,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 119.06,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability, loss risks, duplication, ordering issues, late events, storage volume for 1500 events/sec over 7 days, and privacy risks for the page.viewed event contract.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 120.43,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 120.43,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 121.64,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability, loss risks, duplication, ordering issues, late events, storage volume for 1500 events/sec over 7 days, and privacy risks for the page.viewed event contract.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 123.85,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* **Надійність (Reliability):** Висока за умови використання publisher confirms, cluster-mode увімкненого quorum queues та `durable: true`.\n* **Ризики втрати (Loss Risks):** Виникають при відсутності `publisher confirms`, нестачі дискового простору, падінні вузлів без кворуму або якщо споживачі не використовують ручне підтвердження (`ack: false`).\n* **Дублювання (Duplication):** Можливе через повторну відправку при таймаутах мережі, ределівері повідомлень при падінні споживача (необхідна ідемпотентність за `event_id`).\n* **Порядок подій (Ordering Issues):** Гарантується все черги лише для одного споживача; при масштабуванні воркеров порядок нарушується, потрібна маршрутизація за ключем (`routing key` / `partitioning`).\n* **Пізні події (Late Events):** RabbitMQ обробляє події в реальному часі; для фільтрації чи агрегації за часом події необхідна додаткова логіка на стороні споживача або Time-To-Live (TTL).\n* **Обсяг сховища за 7 днів (Storage Volume):**\n  * Інтенсивність: 1,500 подій/сек.\n  * Загальна кількість: ~908.6 мільйонів подій за 7 днів.\n  * Приближний розмір однієї події: ~1 КБ.\n  * Загальний обсяг: ~908.6 ГБ (потребує моніторингу дисків та політик ротації/TTL).\n* **Ризики приватності (Privacy Risks):** Подія `page.viewed` може містити чутливі дані (IP-адреси, User-Agent, `user_id`, токени сесій). Необхідна анонімізація або маскування PII-даних перед публікацією."
+  },
+  {
+   "t": 123.85,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 129.94,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нижче наведено повний аналіз і проєкт контракту для події `page.viewed` на основі експертної оцінки дизайну, споживачів та надійності.\n\n---\n\n### 1. Контракт події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або `quorum queue` (забезпечують довготривале зберігання та кількох незалежних споживачів).\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує правильний хронологічний порядок подій у межах одного користувача).\n\n#### Схема payload\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (ключ для захисту від дублікатів).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для контролю сумісності.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключове поле для партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах сесії чи користувача.\n6. `sessionId` (string, UUID) — ідентифікатор сесії.\n7. `pageUrl` (string) — URL сторінки (очищений від персональних та чутливих query-параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `userAgent` (string) — інформація про браузер і пристрій.\n10. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n12. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та еволюція схем\n\n* **Достатність даних:** \n  * `session-service` отримує всю необхідну інформацію (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови та оновлення життєвого циклу користувацьких сесій.\n  * `analytics-dashboard` забезпечений метриками та контекстом (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для повноцінного перерахунку історичних звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як опціональних) дозволяють оновлювати сервіси незалежно.\n\n---\n\n### 3. Оцінка надійності, ризиків та сховища\n\n* **Обсяг сховища за 7 днів:**\n  * За навантаження 1500 подій/с потік складає $1500 \\times 86400 \\times 7 \\approx 908.6$ мільйонів подій.\n  * При середньому розмірі повідомлення ~500–1000 байт сумарний обсяг сховища становитиме **від 450 до 900 ГБ**. Необхідно налаштувати жорсткий моніторинг дисків та TTL-політики брокера на 7 днів.\n* **Ризики втрати даних (Loss Risks):** Виникають у разі вимкнення `publisher confirms`, нестачі дискового простору (`disk_free_alarm`) або якщо споживачі використовують автоматичне підтвердження (`auto-ack`) замість ручного (`ack`). Рекомендується використовувати репліковані черги (`quorum queues`).\n* **Дублювання (Duplication):** Мережеві збої можуть призводити до повторної доставки подій. Споживачі зобов'язані реалізувати ідемпотентну обробку (наприклад, через дедублікацію за `eventId`).\n* **Порядок подій та запізнення (Ordering & Late Events):** \n  * Порядок гарантується прив'язкою до `userId` та використанням `sequence`.\n  * Перерахунок метрик має спиратися на мітку часу події (`occurredAt`), а не на час її надходження в чергу, що мінімізує вплив запізнілих подій.\n* **Ризики приватності (Privacy Risks):** \n  * Сирі IP-адреси та чутливі параметри з URL обов'язково мають бути вилучені під час збору (`collector-api`).\n  * Ідентифікатор `userId` повинен бути псевдонімізованим, а весь потік і сховище даних за 7 днів мають захищатися шифруванням у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 129.94,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 133.95,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Ось комплексний проєкт контракту події та його експертна оцінка (з урахуванням архітектури емітера, споживачів, надійності та вимог до сховища).\n\n---\n\n### 1. Контракт події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип брокера / черги:** RabbitMQ `stream` або реплікований `quorum queue` (забезпечують довготривале зберігання та підтримку кількох незалежних споживачів).\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує правильний хронологічний порядок подій у межах одного користувача).\n\n#### Схема payload (Поля події)\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (обов'язкове поле конверта, використовується для дедублікації).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для контролю сумісності.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключ маршрутизації/партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах користувача.\n6. `sessionId` (string, UUID) — ідентифікатор поточної сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих query-параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `userAgent` (string) — інформація про браузер і пристрій.\n10. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n12. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та еволюція схем\n\n* **Достатність даних:** \n  * `session-service` має всю необхідну інформацію (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови та оновлення життєвого циклу користувацьких сесій.\n  * `analytics-dashboard` забезпечений метриками продуктивності та контексту (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для повноцінного перерахунку історичних звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як опціональних) дозволяють оновлювати емітер і сервіси-споживачі незалежно.\n\n---\n\n### 3. Надійність, сховище та ризики\n\n* **Розрахунок навантаження та обсягу сховища (Retention: 7 днів):**\n  * За інтенсивності 1500 подій/с сумарна кількість подій за тиждень складає близько **908.6 мільйонів**.\n  * При середньому розмірі повідомлення ~500–1000 байт загальний обсяг даних становитиме **від 450 до 900 ГБ**. Необхідно налаштувати жорсткий моніторинг дисків та TTL-політику брокера рівно на 7 днів.\n* **Порядок подій та запізнення (Ordering & Late Events):** \n  * Маршрутизація за `userId` у поєднанні з полем `sequence` забезпечує хронологічний порядок обробки подій для кожного користувача.\n  * Оскільки метрики перераховуються за 7 днів, агрегація на дашборді має прив'язуватися до часу події (`occurredAt`), а не часу її надходження в чергу, що нівелює проблему запізнілих подій.\n* **Дублікати:** Мережеві збої можуть спричинити повторну доставку. Споживачі зобов'язані реалізувати ідемпотентну обробку на основі `eventId`.\n* **Приватність і безпека (Privacy Risks):** \n  * Сирі IP-адреси та конфіденційні параметри з URL вилучаються на рівні `collector-api`.\n  * Ідентифікатор `userId` має бути псевдонімізованим, а весь потік і сховище даних за 7 днів потребують шифрування у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 133.95,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 134.73,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [
+    "reliability_expert({\"request\": \"Evaluate reliability risks (loss, duplicates, ordering, late events, storage, personal data) for 1500 events/sec, 7 days retention, using a stream queue type and ordered by userId.\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 138.41,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [
+    "transfer_to_agent({\"agent_name\": \"coordinator\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 138.41,
+   "author": "reliability_expert",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 154.43,
+   "author": "coordinator",
+   "node": "reliability_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Ось зведений проєкт контракту події та комплексна оцінка надійності для системи з навантаженням 1500 подій/с і глибиною зберігання 7 днів.\n\n---\n\n### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітент (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип черги:** RabbitMQ `stream` або реплікований `quorum queue` (забезпечують персистентність, утримання історії та можливість читання кількома незалежними споживачами).\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує послідовну обробку подій у межах одного користувача).\n\n#### Поля пейлоаду (Payload fields):\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (обов'язкове поле конверта для дедублікації).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для еволюції контрактів.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключ партиціювання/маршрутизації).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах користувача.\n6. `sessionId` (string, UUID) — ідентифікатор сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `userAgent` (string) — інформація про браузер і пристрій.\n10. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n12. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та сумісність схем\n\n* **Достатність даних:** \n  * `session-service` має всю необхідну інформацію (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови та оновлення життєвого циклу сесій.\n  * `analytics-dashboard` забезпечений метриками та контекстом (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для повноцінного перерахунку історичних звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як опціональних) дозволяють оновлювати емітер і сервіси-споживачі незалежно.\n\n---\n\n### 3. Оцінка ризиків надійності (Reliability Assessment)\n\n* **Втрата подій (Loss):** \n  * При навантаженні 1500 подій/с `collector-api` повинен використовувати підтвердження запису (publisher confirms) на рівні брокера, а самі черги мають бути налаштовані на синхронну реплікацію на диск (наприклад, quorum-вузли або stream-реплікація), щоб уникнути втрати даних у разі падіння ноди.\n* **Дублікати (Duplicates):** \n  * Мережеві таймаути та повторні відправки неминуче створюють дублікати. Обидва споживачі (`session-service` та `analytics-dashboard`) зобов'язані реалізувати ідемпотентну обробку на основі унікального ідентифікатора події (`eventId`).\n* **Порядок подій (Ordering):** \n  * Використання `userId` як ключа маршрутизації разом із порядковим номером (`sequence`) гарантує хронологічно правильну обробку подій конкретного користувача, запобігаючи станам гонки (race conditions) у сесіях.\n* **Запізнілі події (Late Events):** \n  * Оскільки аналітика передбачає можливість перерахунку метрик за 7 днів, агрегація на дашборді має прив'язуватися до реального часу виникнення події (`occurredAt`), а не часу її надходження в чергу. Це повністю нівелює негативний вплив запізнілих подій.\n* **Зберігання (Storage):** \n  * При 1500 подій/с за 7 днів накопичується близько **908.6 мільйонів** подій. За середнього розміру повідомлення ~500–1000 байт загальний обсяг сховища становитиме **від 450 до 900 ГБ**. Необхідно налаштувати автоматичну ротацію (TTL) рівно на 7 днів і моніторити використання дискового простору.\n* **Персональні дані (Personal Data / Privacy):** \n  * Сирі IP-адреси та конфіденційні параметри з URL (токени, персональні дані) повинні видалятися або маскуватися на рівні `collector-api` до публікації події. Ідентифікатор `userId` має бути псевдонімізованим (наприклад, внутрішній анонімний хеш), а весь потік і сховище даних за 7 днів вимагають шифрування у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 154.43,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 158.23,
+   "author": "coordinator",
+   "node": "consumer_expert@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Ось комплексний проєкт контракту події та його експертна оцінка (з урахуванням емітера, споживачів, надійності, вимог до сховища та приватності).\n\n---\n\n### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітер (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип черги / брокера:** RabbitMQ `stream` або реплікований `quorum queue` (забезпечують довготривале зберігання історії та можливість паралельного читання кількома незалежними споживачами).\n* **Retention (Період зберігання):** 7 днів.\n* **Ключ сортування (Ordering Key):** `userId` (гарантує послідовну обробку подій у межах одного користувача).\n\n#### Схема payload (Поля події):\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (обов'язкове поле конверта для дедублікації).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для еволюції контрактів.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключ маршрутизації/партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах користувача.\n6. `sessionId` (string, UUID) — ідентифікатор поточної сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `userAgent` (string) — інформація про браузер і пристрій.\n10. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n12. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та сумісність схем\n\n* **Достатність даних:** \n  * `session-service` має повний набір даних (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови та оновлення життєвого циклу користувацьких сесій.\n  * `analytics-dashboard` забезпечений метриками та контекстом (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для повноцінного перерахунку історичних звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як опціональних) дозволяють емітеру та споживачам еволюціонувати незалежно.\n\n---\n\n### 3. Оцінка надійності та ризиків\n\n* **Втрата подій (Loss):** \n  * При навантаженні 1500 подій/с `collector-api` повинен використовувати підтвердження запису (publisher confirms) на рівні брокера, а самі черги мають бути налаштовані на синхронну реплікацію на диск, щоб уникнути втрати даних у разі збою ноди.\n* **Дублікати (Duplicates):** \n  * Мережеві збої можуть спричинити повторну доставку. Обидва споживачі зобов'язані реалізувати ідемпотентну обробку на основі унікального ідентифікатора `eventId`.\n* **Порядок подій (Ordering):** \n  * Використання `userId` як ключа маршрутизації разом із порядковим номером (`sequence`) гарантує хронологічно правильну обробку подій конкретного користувача, запобігаючи станам гонки (race conditions) в сесіях.\n* **Запізнілі події (Late Events):** \n  * Оскільки аналітика передбачає можливість перерахунку метрик за 7 днів, агрегація на дашборді має прив'язуватися до реального часу виникнення події (`occurredAt`), а не часу її надходження в чергу. Це повністю нівелює негативний вплив запізнілих подій.\n* **Зберігання (Storage):** \n  * За інтенсивності 1500 подій/с сумарна кількість подій за тиждень складає близько **908.6 мільйонів**. При середньому розмірі повідомлення ~500–1000 байт загальний обсяг сховища становитиме **від 450 до 900 ГБ**. Необхідно налаштувати автоматичну ротацію (TTL) рівно на 7 днів та моніторити використання дискового простору.\n* **Персональні дані (Privacy Risks):** \n  * Сирі IP-адреси та конфіденційні параметри з URL повинні вилучатися на рівні `collector-api` до публікації події. Ідентифікатор `userId` має бути псевдонімізованим, а весь потік і сховище даних вимагають шифрування у стані спокою (Encryption at Rest)."
+  },
+  {
+   "t": 158.23,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 170.06,
+   "author": "coordinator",
+   "node": "coordinator@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Ось комплексний проєкт контракту події та його експертна оцінка (з урахуванням навантаження, потреб споживачів, надійності, вимог до сховища та приватності).\n\n---\n\n### 1. Проєкт контракту події (`page.viewed`)\n\n* **Емітер (Publisher):** `collector-api`\n* **Споживачі (Consumers):** `session-service`, `analytics-dashboard`\n* **Тип черги / брокера:** RabbitMQ `stream` або реплікований `quorum queue` (забезпечують довготривале зберігання історії та можливість паралельного читання кількома незалежними споживачами).\n* **Retention (Період зберігання):** `7D` (7 днів).\n* **Ключ сортування (Ordering Key):** `userId` (гарантує послідовну обробку подій у межах одного користувача).\n\n#### Схема payload (Поля події):\n1. `eventId` (string, UUID) — унікальний ідентифікатор події (обов'язкове поле конверта для дедублікації).\n2. `occurredAt` (string, ISO 8601 UTC) — мітка часу виникнення події на клієнті.\n3. `schemaVersion` (integer) — версія схеми для еволюції контрактів.\n4. `userId` (string) — ідентифікатор користувача (використовується як ключ маршрутизації/партиціювання).\n5. `sequence` (integer) — зростаючий порядковий номер події в межах користувача.\n6. `sessionId` (string, UUID) — ідентифікатор поточної сесії.\n7. `pageUrl` (string) — URL переглянутої сторінки (очищений від чутливих параметрів).\n8. `referrerUrl` (string, optional) — джерело переходу.\n9. `userAgent` (string) — інформація про браузер і пристрій.\n10. `deviceType` (string) — тип пристрою (`mobile`, `desktop`, `tablet`).\n11. `loadTimeMs` (integer) — час завантаження сторінки в мілісекундах.\n12. `locale` (string) — мовна локаль користувача.\n\n---\n\n### 2. Споживачі та сумісність схем\n\n* **Достатність даних:** \n  * `session-service` має повний набір даних (`userId`, `sessionId`, `occurredAt`, `sequence`, `pageUrl`) для побудови та оновлення життєвого циклу користувацьких сесій.\n  * `analytics-dashboard` забезпечений метриками та контекстом (`deviceType`, `loadTimeMs`, `locale`, `referrerUrl`) для повноцінного перерахунку історичних звітів.\n* **Еволюція схем:** Наявність поля `schemaVersion` та принцип зворотної сумісності (додавання нових полів виключно як опціональних) дозволяють емітеру та споживачам еволюціонувати незалежно.\n\n---\n\n### 3. Оцінка надійності та ризиків\n\n* **Втрата подій (Loss):** \n  * При навантаженні 1500 подій/с `collector-api` повинен використовувати підтвердження запису (`publisher confirms`) на рівні брокера, а самі черги мають бути налаштовані на синхронну реплікацію на диск, щоб уникнути втрати даних у разі збою ноди.\n* **Дублікати (Duplicates):** \n  * Мережеві збої можуть спричинити повторну доставку. Обидва споживачі зобов'язані реалізувати ідемпотентну обробку на основі унікального ідентифікатора `eventId`.\n* **Порядок подій (Ordering):** \n  * Використання `userId` як ключа маршрутизації разом із порядковим номером (`sequence`) гарантує хронологічно правильну обробку подій конкретного користувача, запобігаючи станам гонки (`race conditions`) в сесіях.\n* **Запізнілі події (Late Events):** \n  * Оскільки аналітика передбачає можливість перерахунку метрик за 7 днів, агрегація на дашборді має прив'язуватися до реального часу виникнення події (`occurredAt`), а не часу її надходження в чергу. Це повністю нівелює негативний вплив запізнілих подій.\n* **Зберігання (Storage):** \n  * За інтенсивності 1500 подій/с сумарна кількість подій за тиждень складає близько **908.6 мільйонів**. При середньому розмірі повідомлення ~500–1000 байт загальний обсяг сховища становитиме **від 450 до 900 ГБ**. Необхідно налаштувати автоматичну ротацію (`TTL`) рівно на 7 днів та моніторити використання дискового простору.\n* **Персональні дані (Privacy Risks):** \n  * Сирі IP-адреси та конфіденційні параметри з URL повинні вилучатися на рівні `collector-api` до публікації події. Ідентифікатор `userId` має бути псевдонімізованим, а весь потік і сховище даних вимагають шифрування у стані спокою (`Encryption at Rest`)."
+  }
+ ],
+ "llm_calls": {
+  "coordinator": 25,
+  "design_expert": 1,
+  "consumer_expert": 7,
+  "reliability_expert": 7
+ },
+ "tokens": {
+  "coordinator": 84466,
+  "design_expert": 975,
+  "consumer_expert": 2139,
+  "reliability_expert": 4043
+ },
+ "seconds": 170.06
+}

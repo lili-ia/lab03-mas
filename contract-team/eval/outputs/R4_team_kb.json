@@ -1,0 +1,268 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Система аналітики виявила аномалію: кількість помилок за вікно в одну хвилину перевищила поріг. Подію публікує сервіс потокової обробки. Читають сервіс сповіщень чергових інженерів і вебдашборд, який показує сповіщення за останні 30 днів. Кілька подій на годину.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "error.threshold.exceeded",
+   "producer": "stream-analytics-service",
+   "consumers": [
+    "oncall-notification-service",
+    "web-dashboard-service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення фактичної події в UTC.",
+     "example": "2023-10-25T12:00:00Z"
+    },
+    {
+     "name": "receivedAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час отримання події системою аналітики в UTC.",
+     "example": "2023-10-25T12:00:05Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія структури контракту події.",
+     "example": "1"
+    },
+    {
+     "name": "userKey",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Опаковий ключ користувача або сервісу, де виявлено аномалію.",
+     "example": "svc_auth_prod_01"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах ключа впорядкування.",
+     "example": "42"
+    },
+    {
+     "name": "serviceName",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Назва мікросервісу, у якому зафіксовано перевищення помилок.",
+     "example": "payment-service"
+    },
+    {
+     "name": "errorCount",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Кількість помилок за хв. вікно, що перевищила поріг.",
+     "example": "150"
+    },
+    {
+     "name": "thresholdLimit",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порогове значення кількості помилок для хв. вікна.",
+     "example": "100"
+    },
+    {
+     "name": "windowDurationSeconds",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Тривалість вікна аналізу в секундах.",
+     "example": "60"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "serviceName",
+   "retention": "30D",
+   "dead_letter_exchange": "",
+   "rationale": "Тип stream обрано через необхідність зберігати історію подій протягом 30 днів для вебдашборду та забезпечувати паралельне читання кількома незалежними споживачами. Поле serviceName використовується як ключ впорядкування для групування метрик конкретного сервісу. Утримання настроєно на 30 днів відповідно до вимог збереження історії дашборду.",
+   "assumptions": [
+    "Вебдашборд потребує ретроспективного перегляду аномалій за останні 30 днів",
+    "Сервіс сповіщень та дашборд читають один і той самий потік незалежно один від одного",
+    "Частота подій є низькою (кілька подій на годину)",
+    "Опаковий ключ userKey вказує на ідентифікатор скомпрометованого чи проблемного вузла чи системного акаунта"
+   ]
+  },
+  "knowledge": "- Кожна подія повинна мати обов'язкові поля: `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` та `sequence` [[Контракт події#Які поля обов'язкові?]].\n- Поля контракту допомагають ідентифікувати подію, визначати її час і порядок, а також забезпечують правильну обробку [[Контракт події#Які поля обов'язкові?]].\n- Версію контракту (`schemaVersion`) потрібно збільшувати у разі зміни структури або значення полів [[Контракт події#Як змінюється версія?]].\n- Для аналізу метрик за вікнами використовується час події (`occurredAt`), щоб уникнути неточностей через затримки передачі даних [[Час події і час обробки#Чому метрики рахують за часом події]].\n- Запізнілі події (якщо їхній час раніший за watermark) можна викинути, обробити окремо або використати для оновлення попередніх результатів [[Watermark#Що робити із запізнілою подією]].",
+  "searches": 2,
+  "request": "Система аналітики виявила аномалію: кількість помилок за вікно в одну хвилину перевищила поріг. Подію публікує сервіс потокової обробки. Читають сервіс сповіщень чергових інженерів і вебдашборд, який показує сповіщення за останні 30 днів. Кілька подій на годину.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "Посилання на детальні логи або систему тресування для швидкого розслідування інциденту інженерами oncall-notification-service"
+   ],
+   "evolution": [
+    "Додавання поля severityLevel для класифікації критичності аномалії, сумісна зміна",
+    "Додавання масиву topErrorCodes для деталізації топ помилок на вебдашборді, сумісна зміна",
+    "Зміна типу поля thresholdLimit з integer на float для підтримки процентних порогів, ламаюча зміна"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене повідомлення або помилка в oncall-notification-service чи web-dashboard-service призведе до нескінченного циклу споживання та блокування зміщення в потоці.",
+     "mitigation": "Реалізувати локальну логіку повторних спроб (retry) із обмеженою кількістю і подальшим скіпом (skip) або переміщенням у зовнішню базу даних для ручного аналізу на рівні консьюмера."
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Через низьку частоту подій та можливі мережеві збої stream-analytics-service може повторно надіслати подію error.threshold.exceeded з тим самим eventId, що призведе до повторного надсилання сповіщень черговим.",
+     "mitigation": "Використовувати поле eventId для дедуплікації на стороні oncall-notification-service та web-dashboard-service за допомогою Redis із TTL, що перевищує вікно обробки."
+    },
+    {
+     "category": "storage",
+     "severity": "medium",
+     "description": "Зберігання подій протягом 30 днів у RabbitMQ streams для низькочастотного потоку створює навантаження на дискову підсистему брокера повідомлень, що є неефективним для довгострокової аналітики.",
+     "mitigation": "Налаштувати web-dashboard-service на читання подій у реальному часі та їх збереження у реляційній базі даних або сховищі типу S3/ClickHouse, зменшивши retention у RabbitMQ streams до 7 днів."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події error.threshold.exceeded\n\n- Публікує: stream-analytics-service\n- Читають: oncall-notification-service; web-dashboard-service\n- Черга RabbitMQ: stream\n- Ключ порядку: serviceName\n- Зберігання (x-max-age): 30D\n- Dead letter exchange: немає\n\nТип stream обрано через необхідність зберігати історію подій протягом 30 днів для вебдашборду та забезпечувати паралельне читання кількома незалежними споживачами. Поле serviceName використовується як ключ впорядкування для групування метрик конкретного сервісу. Утримання настроєно на 30 днів відповідно до вимог збереження історії дашборду.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення фактичної події в UTC. |\n| receivedAt | date-time | так | ні | Час отримання події системою аналітики в UTC. |\n| schemaVersion | integer | так | ні | Версія структури контракту події. |\n| userKey | string | так | ні | Опаковий ключ користувача або сервісу, де виявлено аномалію. |\n| sequence | integer | так | ні | Порядковий номер події в межах ключа впорядкування. |\n| serviceName | string | так | ні | Назва мікросервісу, у якому зафіксовано перевищення помилок. |\n| errorCount | integer | так | ні | Кількість помилок за хв. вікно, що перевищила поріг. |\n| thresholdLimit | integer | так | ні | Порогове значення кількості помилок для хв. вікна. |\n| windowDurationSeconds | integer | так | ні | Тривалість вікна аналізу в секундах. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"occurredAt\": \"2023-10-25T12:00:00Z\",\n  \"receivedAt\": \"2023-10-25T12:00:05Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"svc_auth_prod_01\",\n  \"sequence\": 42,\n  \"serviceName\": \"payment-service\",\n  \"errorCount\": 150,\n  \"thresholdLimit\": 100,\n  \"windowDurationSeconds\": 60\n}\n```\n\n## Припущення\n- Вебдашборд потребує ретроспективного перегляду аномалій за останні 30 днів\n- Сервіс сповіщень та дашборд читають один і той самий потік незалежно один від одного\n- Частота подій є низькою (кілька подій на годину)\n- Опаковий ключ userKey вказує на ідентифікатор скомпрометованого чи проблемного вузла чи системного акаунта\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Посилання на детальні логи або систему тресування для швидкого розслідування інциденту інженерами oncall-notification-service\n\nЕволюція схеми:\n- Додавання поля severityLevel для класифікації критичності аномалії, сумісна зміна\n- Додавання масиву topErrorCodes для деталізації топ помилок на вебдашборді, сумісна зміна\n- Зміна типу поля thresholdLimit з integer на float для підтримки процентних порогів, ламаюча зміна\n\n## Ризики\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене повідомлення або помилка в oncall-notification-service чи web-dashboard-service призведе до нескінченного циклу споживання та блокування зміщення в потоці. → Реалізувати локальну логіку повторних спроб (retry) із обмеженою кількістю і подальшим скіпом (skip) або переміщенням у зовнішню базу даних для ручного аналізу на рівні консьюмера.\n- **duplicates** (medium): Через низьку частоту подій та можливі мережеві збої stream-analytics-service може повторно надіслати подію error.threshold.exceeded з тим самим eventId, що призведе до повторного надсилання сповіщень черговим. → Використовувати поле eventId для дедуплікації на стороні oncall-notification-service та web-dashboard-service за допомогою Redis із TTL, що перевищує вікно обробки.\n- **storage** (medium): Зберігання подій протягом 30 днів у RabbitMQ streams для низькочастотного потоку створює навантаження на дискову підсистему брокера повідомлень, що є неефективним для довгострокової аналітики. → Налаштувати web-dashboard-service на читання подій у реальному часі та їх збереження у реляційній базі даних або сховищі типу S3/ClickHouse, зменшивши retention у RabbitMQ streams до 7 днів.\n\n## Факти з бази знань\n- Кожна подія повинна мати обов'язкові поля: `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` та `sequence` [[Контракт події#Які поля обов'язкові?]].\n- Поля контракту допомагають ідентифікувати подію, визначати її час і порядок, а також забезпечують правильну обробку [[Контракт події#Які поля обов'язкові?]].\n- Версію контракту (`schemaVersion`) потрібно збільшувати у разі зміни структури або значення полів [[Контракт події#Як змінюється версія?]].\n- Для аналізу метрик за вікнами використовується час події (`occurredAt`), щоб уникнути неточностей через затримки передачі даних [[Час події і час обробки#Чому метрики рахують за часом події]].\n- Запізнілі події (якщо їхній час раніший за watermark) можна викинути, обробити окремо або використати для оновлення попередніх результатів [[Watermark#Що робити із запізнілою подією]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 37.71,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"mandatory fields of an event contract\"})",
+    "search_knowledge({\"query\": \"queue type delivery guarantee late events\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 38.29,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 39.31,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "- Кожна подія повинна мати обов'язкові поля: `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` та `sequence` [[Контракт події#Які поля обов'язкові?]].\n- Поля контракту допомагають ідентифікувати подію, визначати її час і порядок, а також забезпечують правильну обробку [[Контракт події#Які поля обов'язкові?]].\n- Версію контракту (`schemaVersion`) потрібно збільшувати у разі зміни структури або значення полів [[Контракт події#Як змінюється версія?]].\n- Для аналізу метрик за вікнами використовується час події (`occurredAt`), щоб уникнути неточностей через затримки передачі даних [[Час події і час обробки#Чому метрики рахують за часом події]].\n- Запізнілі події (якщо їхній час раніший за watermark) можна викинути, обробити окремо або використати для оновлення попередніх результатів [[Watermark#Що робити із запізнілою подією]]."
+  },
+  {
+   "t": 55.02,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"error.threshold.exceeded\",\n  \"producer\": \"stream-analytics-service\",\n  \"consumers\": [\n    \"oncall-notification-service\",\n    \"web-dashboard-service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"550e8400-e29b-41d4-a716-446655440000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення фактичної події в UTC.\",\n      \"example\": \"2023-10-25T12:00:00Z\"\n    },\n    {\n      \"name\": \"receivedAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час отримання події системою аналітики в UTC.\",\n      \"example\": \"2023-10-25T12:00:05Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія структури контракту події.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"userKey\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Опаковий ключ користувача або сервісу, де виявлено аномалію.\",\n      \"example\": \"svc_auth_prod_01\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах ключа впорядкування.\",\n      \"example\": \"42\"\n    },\n    {\n      \"name\": \"serviceName\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Назва мікросервісу, у якому зафіксовано перевищення помилок.\",\n      \"example\": \"payment-service\"\n    },\n    {\n      \"name\": \"errorCount\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Кількість помилок за хв. вікно, що перевищила поріг.\",\n      \"example\": \"150\"\n    },\n    {\n      \"name\": \"thresholdLimit\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порогове значення кількості помилок для хв. вікна.\",\n      \"example\": \"100\"\n    },\n    {\n      \"name\": \"windowDurationSeconds\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Тривалість вікна аналізу в секундах.\",\n      \"example\": \"60\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"serviceName\",\n  \"retention\": \"30D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Тип stream обрано через необхідність зберігати історію подій протягом 30 днів для вебдашборду та забезпечувати паралельне читання кількома незалежними споживачами. Поле serviceName використовується як ключ впорядкування для групування метрик конкретного сервісу. Утримання настроєно на 30 днів відповідно до вимог збереження історії дашборду.\",\n  \"assumptions\": [\n    \"Вебдашборд потребує ретроспективного перегляду аномалій за останні 30 днів\",\n    \"Сервіс сповіщень та дашборд читають один і той самий потік незалежно один від одного\",\n    \"Частота подій є низькою (кілька подій на годину)\",\n    \"Опаковий ключ userKey вказує на ідентифікатор скомпрометованого чи проблемного вузла чи системного акаунта\"\n  ]\n}"
+  },
+  {
+   "t": 55.02,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 62.58,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"Посилання на детальні логи або систему тресування для швидкого розслідування інциденту інженерами oncall-notification-service\"\n  ],\n  \"evolution\": [\n    \"Додавання поля severityLevel для класифікації критичності аномалії, сумісна зміна\",\n    \"Додавання масиву topErrorCodes для деталізації топ помилок на вебдашборді, сумісна зміна\",\n    \"Зміна типу поля thresholdLimit з integer на float для підтримки процентних порогів, ламаюча зміна\"\n  ]\n}"
+  },
+  {
+   "t": 68.93,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"high\",\n      \"description\": \"Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене повідомлення або помилка в oncall-notification-service чи web-dashboard-service призведе до нескінченного циклу споживання та блокування зміщення в потоці.\",\n      \"mitigation\": \"Реалізувати локальну логіку повторних спроб (retry) із обмеженою кількістю і подальшим скіпом (skip) або переміщенням у зовнішню базу даних для ручного аналізу на рівні консьюмера.\"\n    },\n    {\n      \"category\": \"duplicates\",\n      \"severity\": \"medium\",\n      \"description\": \"Через низьку частоту подій та можливі мережеві збої stream-analytics-service може повторно надіслати подію error.threshold.exceeded з тим самим eventId, що призведе до повторного надсилання сповіщень черговим.\",\n      \"mitigation\": \"Використовувати поле eventId для дедуплікації на стороні oncall-notification-service та web-dashboard-service за допомогою Redis із TTL, що перевищує вікно обробки.\"\n    },\n    {\n      \"category\": \"storage\",\n      \"severity\": \"medium\",\n      \"description\": \"Зберігання подій протягом 30 днів у RabbitMQ streams для низькочастотного потоку створює навантаження на дискову підсистему брокера повідомлень, що є неефективним для довгострокової аналітики.\",\n      \"mitigation\": \"Налаштувати web-dashboard-service на читання подій у реальному часі та їх збереження у реляційній базі даних або сховищі типу S3/ClickHouse, зменшивши retention у RabbitMQ streams до 7 днів.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 68.94,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 85.83,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 85.83,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 85.83,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події error.threshold.exceeded\n\n- Публікує: stream-analytics-service\n- Читають: oncall-notification-service; web-dashboard-service\n- Черга RabbitMQ: stream\n- Ключ порядку: serviceName\n- Зберігання (x-max-age): 30D\n- Dead letter exchange: немає\n\nТип stream обрано через необхідність зберігати історію подій протягом 30 днів для вебдашборду та забезпечувати паралельне читання кількома незалежними споживачами. Поле serviceName використовується як ключ впорядкування для групування метрик конкретного сервісу. Утримання настроєно на 30 днів відповідно до вимог збереження історії дашборду.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення фактичної події в UTC. |\n| receivedAt | date-time | так | ні | Час отримання події системою аналітики в UTC. |\n| schemaVersion | integer | так | ні | Версія структури контракту події. |\n| userKey | string | так | ні | Опаковий ключ користувача або сервісу, де виявлено аномалію. |\n| sequence | integer | так | ні | Порядковий номер події в межах ключа впорядкування. |\n| serviceName | string | так | ні | Назва мікросервісу, у якому зафіксовано перевищення помилок. |\n| errorCount | integer | так | ні | Кількість помилок за хв. вікно, що перевищила поріг. |\n| thresholdLimit | integer | так | ні | Порогове значення кількості помилок для хв. вікна. |\n| windowDurationSeconds | integer | так | ні | Тривалість вікна аналізу в секундах. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"occurredAt\": \"2023-10-25T12:00:00Z\",\n  \"receivedAt\": \"2023-10-25T12:00:05Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"svc_auth_prod_01\",\n  \"sequence\": 42,\n  \"serviceName\": \"payment-service\",\n  \"errorCount\": 150,\n  \"thresholdLimit\": 100,\n  \"windowDurationSeconds\": 60\n}\n```\n\n## Припущення\n- Вебдашборд потребує ретроспективного перегляду аномалій за останні 30 днів\n- Сервіс сповіщень та дашборд читають один і той самий потік незалежно один від одного\n- Частота подій є низькою (кілька подій на годину)\n- Опаковий ключ userKey вказує на ідентифікатор скомпрометованого чи проблемного вузла чи системного акаунта\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Посилання на детальні логи або систему тресування для швидкого розслідування інциденту інженерами oncall-notification-service\n\nЕволюція схеми:\n- Додавання поля severityLevel для класифікації критичності аномалії, сумісна зміна\n- Додавання масиву topErrorCodes для деталізації топ помилок на вебдашборді, сумісна зміна\n- Зміна типу поля thresholdLimit з integer на float для підтримки процентних порогів, ламаюча зміна\n\n## Ризики\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, пошкоджене повідомлення або помилка в oncall-notification-service чи web-dashboard-service призведе до нескінченного циклу споживання та блокування зміщення в потоці. → Реалізувати локальну логіку повторних спроб (retry) із обмеженою кількістю і подальшим скіпом (skip) або переміщенням у зовнішню базу даних для ручного аналізу на рівні консьюмера.\n- **duplicates** (medium): Через низьку частоту подій та можливі мережеві збої stream-analytics-service може повторно надіслати подію error.threshold.exceeded з тим самим eventId, що призведе до повторного надсилання сповіщень черговим. → Використовувати поле eventId для дедуплікації на стороні oncall-notification-service та web-dashboard-service за допомогою Redis із TTL, що перевищує вікно обробки.\n- **storage** (medium): Зберігання подій протягом 30 днів у RabbitMQ streams для низькочастотного потоку створює навантаження на дискову підсистему брокера повідомлень, що є неефективним для довгострокової аналітики. → Налаштувати web-dashboard-service на читання подій у реальному часі та їх збереження у реляційній базі даних або сховищі типу S3/ClickHouse, зменшивши retention у RabbitMQ streams до 7 днів.\n\n## Факти з бази знань\n- Кожна подія повинна мати обов'язкові поля: `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` та `sequence` [[Контракт події#Які поля обов'язкові?]].\n- Поля контракту допомагають ідентифікувати подію, визначати її час і порядок, а також забезпечують правильну обробку [[Контракт події#Які поля обов'язкові?]].\n- Версію контракту (`schemaVersion`) потрібно збільшувати у разі зміни структури або значення полів [[Контракт події#Як змінюється версія?]].\n- Для аналізу метрик за вікнами використовується час події (`occurredAt`), щоб уникнути неточностей через затримки передачі даних [[Час події і час обробки#Чому метрики рахують за часом події]].\n- Запізнілі події (якщо їхній час раніший за watermark) можна викинути, обробити окремо або використати для оновлення попередніх результатів [[Watermark#Що робити із запізнілою подією]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 2019,
+  "designer": 2067,
+  "consumer_reviewer": 1233,
+  "reliability_reviewer": 1532,
+  "architect": 2380
+ },
+ "seconds": 85.83
+}

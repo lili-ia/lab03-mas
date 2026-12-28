@@ -1,0 +1,141 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів.",
+ "state": {
+  "solo": {
+   "contract": {
+    "event_name": "page.viewed",
+    "producer": "collector-api",
+    "consumers": [
+     "session-service",
+     "analytics-dashboard"
+    ],
+    "fields": [
+     {
+      "name": "eventId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор події",
+      "example": "123e4567-e89b-12d3-a456-426614174000"
+     },
+     {
+      "name": "occurredAt",
+      "type": "date-time",
+      "required": true,
+      "personal_data": false,
+      "description": "Час виникнення події у форматі UTC",
+      "example": "2023-10-25T14:30:00Z"
+     },
+     {
+      "name": "schemaVersion",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Версія схеми даних події",
+      "example": "1"
+     },
+     {
+      "name": "userId",
+      "type": "string",
+      "required": true,
+      "personal_data": true,
+      "description": "Непрозорий ідентифікатор користувача для групування сесій",
+      "example": "usr_987654321"
+     },
+     {
+      "name": "sequence",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Порядковий номер події в межах користувача",
+      "example": "42"
+     },
+     {
+      "name": "pageUrl",
+      "type": "string",
+      "required": true,
+      "personal_data": false,
+      "description": "Адреса переглянутої сторінки",
+      "example": "https://example.com/products"
+     },
+     {
+      "name": "referrerUrl",
+      "type": "string",
+      "required": false,
+      "personal_data": false,
+      "description": "Адреса попередньої сторінки",
+      "example": "https://example.com/home"
+     },
+     {
+      "name": "deviceType",
+      "type": "string",
+      "required": true,
+      "personal_data": false,
+      "description": "Тип пристрою користувача",
+      "example": "mobile"
+     }
+    ],
+    "queue_type": "super-stream",
+    "ordering_key": "userId",
+    "retention": "7D",
+    "dead_letter_exchange": "",
+    "rationale": "Super-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування і партиціонування за користувачем. Порядок подій важливий у межах кожного користувача для сервісу сесій. Зберігання налаштовано на 7 днів відповідно до бізнес-вимоги перерахунку метрик.",
+    "assumptions": [
+     "Розмір повідомлення не перевищує 1 кілобайт",
+     "Ідентифікатор користувача є псевдонімізованим або хешованим",
+     "Споживачі обробляють повідомлення ідемпотентно"
+    ]
+   },
+   "consumer_review": {
+    "usability": 4,
+    "missing_data": [
+     "GeoIP або країна користувача для аналітичного дашборда"
+    ],
+    "evolution": [
+     "Додавання нової необов'язкової адреси перенаправлення (compatible)",
+     "Зміна типу поля sequence на рядок (breaking)"
+    ]
+   },
+   "reliability_review": {
+    "risks": [
+     {
+      "category": "storage",
+      "severity": "medium",
+      "description": "Навантаження 1500 подій/с при зберіганні за 7 днів вимагає значного обсягу дискового простору",
+      "mitigation": "Налаштувати ротацію дисків та моніторинг використання простору для RabbitMQ streams"
+     },
+     {
+      "category": "ordering",
+      "severity": "medium",
+      "description": "Порушення порядку подій у разі паралельної обробки різних партицій супер-стріму",
+      "mitigation": "Гарантувати маршрутизацію подій одного userId на ту саму партицію"
+     },
+     {
+      "category": "personal data",
+      "severity": "high",
+      "description": "Поле userId вважається персональними даними і вимагає дотримання політик конфіденційності",
+      "mitigation": "Використовувати лише хешовані або анонімізовані ідентифікатори користувачів"
+     }
+    ]
+   }
+  }
+ },
+ "trace": [
+  {
+   "t": 10.0,
+   "author": "solo",
+   "node": "solo@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"contract\": {\n    \"event_name\": \"page.viewed\",\n    \"producer\": \"collector-api\",\n    \"consumers\": [\n      \"session-service\",\n      \"analytics-dashboard\"\n    ],\n    \"fields\": [\n      {\n        \"name\": \"eventId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор події\",\n        \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n      },\n      {\n        \"name\": \"occurredAt\",\n        \"type\": \"date-time\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Час виникнення події у форматі UTC\",\n        \"example\": \"2023-10-25T14:30:00Z\"\n      },\n      {\n        \"name\": \"schemaVersion\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Версія схеми даних події\",\n        \"example\": \"1\"\n      },\n      {\n        \"name\": \"userId\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": true,\n        \"description\": \"Непрозорий ідентифікатор користувача для групування сесій\",\n        \"example\": \"usr_987654321\"\n      },\n      {\n        \"name\": \"sequence\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Порядковий номер події в межах користувача\",\n        \"example\": \"42\"\n      },\n      {\n        \"name\": \"pageUrl\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Адреса переглянутої сторінки\",\n        \"example\": \"https://example.com/products\"\n      },\n      {\n        \"name\": \"referrerUrl\",\n        \"type\": \"string\",\n        \"required\": false,\n        \"personal_data\": false,\n        \"description\": \"Адреса попередньої сторінки\",\n        \"example\": \"https://example.com/home\"\n      },\n      {\n        \"name\": \"deviceType\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Тип пристрою користувача\",\n        \"example\": \"mobile\"\n      }\n    ],\n    \"queue_type\": \"super-stream\",\n    \"ordering_key\": \"userId\",\n    \"retention\": \"7D\",\n    \"dead_letter_exchange\": \"\",\n    \"rationale\": \"Super-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування і партиціонування за користувачем. Порядок подій важливий у межах кожного користувача для сервісу сесій. Зберігання налаштовано на 7 днів відповідно до бізнес-вимоги перерахунку метрик.\",\n    \"assumptions\": [\n      \"Розмір повідомлення не перевищує 1 кілобайт\",\n      \"Ідентифікатор користувача є псевдонімізованим або хешованим\",\n      \"Споживачі обробляють повідомлення ідемпотентно\"\n    ]\n  },\n  \"consumer_review\": {\n    \"usability\": 4,\n    \"missing_data\": [\n      \"GeoIP або країна користувача для аналітичного дашборда\"\n    ],\n    \"evolution\": [\n      \"Додавання нової необов'язкової адреси перенаправлення (compatible)\",\n      \"Зміна типу поля sequence на рядок (breaking)\"\n    ]\n  },\n  \"reliability_review\": {\n    \"risks\": [\n      {\n        \"category\": \"storage\",\n        \"severity\": \"medium\",\n        \"description\": \"Навантаження 1500 подій/с при зберіганні за 7 днів вимагає значного обсягу дискового простору\",\n        \"mitigation\": \"Налаштувати ротацію дисків та моніторинг використання простору для RabbitMQ streams\"\n      },\n      {\n        \"category\": \"ordering\",\n        \"severity\": \"medium\",\n        \"description\": \"Порушення порядку подій у разі паралельної обробки різних партицій супер-стріму\",\n        \"mitigation\": \"Гарантувати маршрутизацію подій одного userId на ту саму партицію\"\n      },\n      {\n        \"category\": \"personal data\",\n        \"severity\": \"high\",\n        \"description\": \"Поле userId вважається персональними даними і вимагає дотримання політик конфіденційності\",\n        \"mitigation\": \"Використовувати лише хешовані або анонімізовані ідентифікатори користувачів\"\n      }\n    ]\n  }\n}"
+  }
+ ],
+ "llm_calls": {
+  "solo": 1
+ },
+ "tokens": {
+  "solo": 1684
+ },
+ "seconds": 10.0
+}

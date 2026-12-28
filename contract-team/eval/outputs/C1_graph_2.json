@@ -1,0 +1,299 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів. Спроєктуй контракт події й оціни його.",
+ "state": {
+  "drafts": 2,
+  "feedback": "Додати поле sessionId у контракт події для потреб session-service.; Додати необов'язкове поле utmSource у контракт події для детальнішої сегментації відвідуваності в analytics-dashboard.",
+  "contract": {
+   "event_name": "page.viewed",
+   "producer": "collector-api",
+   "consumers": [
+    "session-service",
+    "analytics-dashboard"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Точний час коли подія сталася в UTC.",
+     "example": "2023-10-27T10:00:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія контракту події.",
+     "example": "1"
+    },
+    {
+     "name": "userId",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Непрозорий ідентифікатор користувача для групування подій.",
+     "example": "usr_987654321"
+    },
+    {
+     "name": "sessionId",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор поточної сесії користувача.",
+     "example": "ses_123456789"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах користувача.",
+     "example": "42"
+    },
+    {
+     "name": "pageUrl",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "URL сторінки, яку переглянув користувач.",
+     "example": "https://example.com/products/123"
+    },
+    {
+     "name": "referrerUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "URL попередньої сторінки.",
+     "example": "https://example.com/"
+    },
+    {
+     "name": "userAgent",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Рядок браузера та операційної системи.",
+     "example": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    },
+    {
+     "name": "utmSource",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Маркетингове джерело трафіку для сегментації.",
+     "example": "google"
+    }
+   ],
+   "queue_type": "super-stream",
+   "ordering_key": "userId",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Super-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування партицій. Порядок подій гарантується в межах користувача за допомогою поля userId. Термін зберігання 7 днів дозволяє сервісам читати та перераховувати історію метрик за цей період.",
+   "assumptions": [
+    "Навантаження розподіляється рівномірно між споживачами через RabbitMQ Streams.",
+    "Ідентифікатор користувача є неособистим унікальним хешем замість ПІБ чи email.",
+    "Необхідність повторного читання історії забезпечується механізмом RabbitMQ Stream."
+   ]
+  },
+  "knowledge": "",
+  "searches": 0,
+  "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів. Спроєктуй контракт події й оціни його.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "deviceType або додаткові параметри пристрою для розширеної аналітики на analytics-dashboard"
+   ],
+   "evolution": [
+    "Додавання нових UTM-міток або рекламних параметрів campaign та medium, сумісна зміна",
+    "Зміна структури або типу поля userId з рядка на інший формат, зламуюча зміна"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "storage",
+     "severity": "high",
+     "description": "Зберігання 1500 подій/с протягом 7 днів вимагає приблизно 900 мільйонів повідомлень, що призведе до швидкого вичерпання дискового простору брокера повідомлень RabbitMQ Streams.",
+     "mitigation": "Встановити обмеження розміру диска в політиках RabbitMQ Streams або запровадити агрегацію даних на стороні analytics-dashboard перед збереженням."
+    },
+    {
+     "category": "ordering",
+     "severity": "medium",
+     "description": "Використання RabbitMQ Super-Stream гарантує порядок за ключем userId, але у разі ребалансування партицій споживачі можуть обробити повідомлення зі старою послідовністю (sequence).",
+     "mitigation": "Змусити session-service відкидати або буферизувати події, якщо вхідний sequence менший або дорівнює останньому збереженому для даного userId."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ Streams не підтримують dead letter exchanges, помилка десеріалізації події в session-service призведе до нескінченного циклу повторної доставки повідомлення.",
+     "mitigation": "Реалізувати локальну обробку помилок та логування у споживача з подальшим переміщенням невалідного повідомлення до локальної таблиці помилкових подій у БД."
+    },
+    {
+     "category": "late events",
+     "severity": "medium",
+     "description": "Події з полеміки occurredAt можуть надходити із запізненням через проблеми з мережею на кліенті, що спотворить розрахунок метрик у реальному часі на analytics-dashboard.",
+     "mitigation": "Налаштувати вікна агрегації (watermarking) уanalytics-dashboard тривалістю 1 година для врахування запізнілих подій."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: super-stream\n- Ключ порядку: userId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nSuper-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування партицій. Порядок подій гарантується в межах користувача за допомогою поля userId. Термін зберігання 7 днів дозволяє сервісам читати та перераховувати історію метрик за цей період.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Точний час коли подія сталася в UTC. |\n| schemaVersion | integer | так | ні | Версія контракту події. |\n| userId | string | так | ні | Непрозорий ідентифікатор користувача для групування подій. |\n| sessionId | string | так | ні | Унікальний ідентифікатор поточної сесії користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача. |\n| pageUrl | string | так | ні | URL сторінки, яку переглянув користувач. |\n| referrerUrl | string | ні | ні | URL попередньої сторінки. |\n| userAgent | string | так | ні | Рядок браузера та операційної системи. |\n| utmSource | string | ні | ні | Маркетингове джерело трафіку для сегментації. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 1,\n  \"userId\": \"usr_987654321\",\n  \"sessionId\": \"ses_123456789\",\n  \"sequence\": 42,\n  \"pageUrl\": \"https://example.com/products/123\",\n  \"referrerUrl\": \"https://example.com/\",\n  \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\",\n  \"utmSource\": \"google\"\n}\n```\n\n## Припущення\n- Навантаження розподіляється рівномірно між споживачами через RabbitMQ Streams.\n- Ідентифікатор користувача є неособистим унікальним хешем замість ПІБ чи email.\n- Необхідність повторного читання історії забезпечується механізмом RabbitMQ Stream.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- deviceType або додаткові параметри пристрою для розширеної аналітики на analytics-dashboard\n\nЕволюція схеми:\n- Додавання нових UTM-міток або рекламних параметрів campaign та medium, сумісна зміна\n- Зміна структури або типу поля userId з рядка на інший формат, зламуюча зміна\n\n## Ризики\n- **storage** (high): Зберігання 1500 подій/с протягом 7 днів вимагає приблизно 900 мільйонів повідомлень, що призведе до швидкого вичерпання дискового простору брокера повідомлень RabbitMQ Streams. → Встановити обмеження розміру диска в політиках RabbitMQ Streams або запровадити агрегацію даних на стороні analytics-dashboard перед збереженням.\n- **ordering** (medium): Використання RabbitMQ Super-Stream гарантує порядок за ключем userId, але у разі ребалансування партицій споживачі можуть обробити повідомлення зі старою послідовністю (sequence). → Змусити session-service відкидати або буферизувати події, якщо вхідний sequence менший або дорівнює останньому збереженому для даного userId.\n- **poison messages** (high): Оскільки RabbitMQ Streams не підтримують dead letter exchanges, помилка десеріалізації події в session-service призведе до нескінченного циклу повторної доставки повідомлення. → Реалізувати локальну обробку помилок та логування у споживача з подальшим переміщенням невалідного повідомлення до локальної таблиці помилкових подій у БД.\n- **late events** (medium): Події з полеміки occurredAt можуть надходити із запізненням через проблеми з мережею на кліенті, що спотворить розрахунок метрик у реальному часі на analytics-dashboard. → Налаштувати вікна агрегації (watermarking) уanalytics-dashboard тривалістю 1 година для врахування запізнілих подій.\n\n## Рішення\nAPPROVE, чернеток: 2, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.27,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"collector-api\",\n  \"consumers\": [\n    \"session-service\",\n    \"analytics-dashboard\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Точний час коли подія сталася в UTC.\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія контракту події.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"userId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Непрозорий ідентифікатор користувача для групування подій.\",\n      \"example\": \"usr_987654321\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах користувача.\",\n      \"example\": \"42\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"URL сторінки, яку переглянув користувач.\",\n      \"example\": \"https://example.com/products/123\"\n    },\n    {\n      \"name\": \"referrerUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"URL попередньої сторінки.\",\n      \"example\": \"https://example.com/\"\n    },\n    {\n      \"name\": \"userAgent\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Рядок браузера та операційної системи.\",\n      \"example\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\"\n    }\n  ],\n  \"queue_type\": \"super-stream\",\n  \"ordering_key\": \"userId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Super-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування партицій. Порядок подій гарантується в межах користувача за допомогою поля userId. Термін зберігання 7 днів дозволяє сервісам читати та перераховувати історію метрик за цей період.\",\n  \"assumptions\": [\n    \"Навантаження розподіляється рівномірно між споживачами через RabbitMQ Streams.\",\n    \"Ідентифікатор користувача є неособистим унікальним хешем замість ПІБ чи email.\",\n    \"Необхідність повторного читання історії забезпечується механізмом RabbitMQ Stream.\"\n  ]\n}"
+  },
+  {
+   "t": 7.28,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 8.65,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"session-service потребує ідентифікатор сесії (sessionId) для прив'язки перегляду до активної сесії користувача.\",\n    \"analytics-dashboard потребує ідентифікатор кампанії або джерела трафіку (utm_source) для детальнішої сегментації відвідуваності.\"\n  ],\n  \"evolution\": [\n    \"Додавання нових необов'язкових полів контексту пристрою, таких як тип пристрою (deviceType), є сумісною зміною (compatible), оскільки не ламає поточних споживачів.\",\n    \"Зміна типу поля sequence з integer на long для запобігання переповненню при тривалій активності користувача є сумісною зміною (compatible) за умови правильного парсингу.\",\n    \"Видалення або зміна типу поля userId є критичною зміною (breaking), оскільки нарушить порядок подій (ordering_key) та роботу сервісу сесій.\"\n  ]\n}"
+  },
+  {
+   "t": 16.64,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"ordering\", \"severity\": \"high\", \"description\": \"Порядок подій може бути порушено через паралельну обробку партицій або повторну відправку у RabbitMQ Streams, якщо споживач session-service читає несинхронно.\", \"mitigation\": \"Споживач session-service повинен використовувати поле sequence для буферизації та впорядкування подій у межах userId перед обробкою.\"}, {\"category\": \"late events\", \"severity\": \"medium\", \"description\": \"Події з запізненням можуть надходити до analytics-dashboard під час перерахунку метрик за 7 днів, що спотворює часові агрегації.\", \"mitigation\": \"analytics-dashboard повинен використовувати поле occurredAt замість часу отримання та будувати вікна агрегації з урахуванням запізнення до 24 годин.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Неможливість використати dead letter exchange у RabbitMQ Streams призведе до нескінченного циклу обробки пошкодженої події page.viewed.\", \"mitigation\": \"Implementвати локальну логіку retry із лімітом спроб у коді споживачів, після чого переносити невалідну подію в локальну таблицю помилок (Error DB).\"}]}"
+  },
+  {
+   "t": 16.64,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 22.79,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"decision\": \"REVISE\", \"comments\": [\"Додати поле sessionId у контракт події для потреб session-service.\", \"Додати необов'язкове поле utmSource у контракт події для детальнішої сегментації відвідуваності в analytics-dashboard.\"]}"
+  },
+  {
+   "t": 22.79,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "revise",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 25.37,
+   "author": "designer",
+   "node": "designer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"collector-api\",\n  \"consumers\": [\n    \"session-service\",\n    \"analytics-dashboard\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Точний час коли подія сталася в UTC.\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія контракту події.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"userId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Непрозорий ідентифікатор користувача для групування подій.\",\n      \"example\": \"usr_987654321\"\n    },\n    {\n      \"name\": \"sessionId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор поточної сесії користувача.\",\n      \"example\": \"ses_123456789\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах користувача.\",\n      \"example\": \"42\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"URL сторінки, яку переглянув користувач.\",\n      \"example\": \"https://example.com/products/123\"\n    },\n    {\n      \"name\": \"referrerUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"URL попередньої сторінки.\",\n      \"example\": \"https://example.com/\"\n    },\n    {\n      \"name\": \"userAgent\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Рядок браузера та операційної системи.\",\n      \"example\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\"\n    },\n    {\n      \"name\": \"utmSource\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Маркетингове джерело трафіку для сегментації.\",\n      \"example\": \"google\"\n    }\n  ],\n  \"queue_type\": \"super-stream\",\n  \"ordering_key\": \"userId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Super-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування партицій. Порядок подій гарантується в межах користувача за допомогою поля userId. Термін зберігання 7 днів дозволяє сервісам читати та перераховувати історію метрик за цей період.\",\n  \"assumptions\": [\n    \"Навантаження розподіляється рівномірно між споживачами через RabbitMQ Streams.\",\n    \"Ідентифікатор користувача є неособистим унікальним хешем замість ПІБ чи email.\",\n    \"Необхідність повторного читання історії забезпечується механізмом RabbitMQ Stream.\"\n  ]\n}"
+  },
+  {
+   "t": 25.37,
+   "author": "contract_team",
+   "node": "contract_check@2",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 26.77,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"usability\": 4, \"missing_data\": [\"deviceType або додаткові параметри пристрою для розширеної аналітики на analytics-dashboard\"], \"evolution\": [\"Додавання нових UTM-міток або рекламних параметрів campaign та medium, сумісна зміна\", \"Зміна структури або типу поля userId з рядка на інший формат, зламуюча зміна\"]}"
+  },
+  {
+   "t": 29.3,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"storage\", \"severity\": \"high\", \"description\": \"Зберігання 1500 подій/с протягом 7 днів вимагає приблизно 900 мільйонів повідомлень, що призведе до швидкого вичерпання дискового простору брокера повідомлень RabbitMQ Streams.\", \"mitigation\": \"Встановити обмеження розміру диска в політиках RabbitMQ Streams або запровадити агрегацію даних на стороні analytics-dashboard перед збереженням.\"}, {\"category\": \"ordering\", \"severity\": \"medium\", \"description\": \"Використання RabbitMQ Super-Stream гарантує порядок за ключем userId, але у разі ребалансування партицій споживачі можуть обробити повідомлення зі старою послідовністю (sequence).\", \"mitigation\": \"Змусити session-service відкидати або буферизувати події, якщо вхідний sequence менший або дорівнює останньому збереженому для даного userId.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Оскільки RabbitMQ Streams не підтримують dead letter exchanges, помилка десеріалізації події в session-service призведе до нескінченного циклу повторної доставки повідомлення.\", \"mitigation\": \"Реалізувати локальну обробку помилок та логування у споживача з подальшим переміщенням невалідного повідомлення до локальної таблиці помилкових подій у БД.\"}, {\"category\": \"late events\", \"severity\": \"medium\", \"description\": \"Події з полеміки occurredAt можуть надходити із запізненням через проблеми з мережею на кліенті, що спотворить розрахунок метрик у реальному часі на analytics-dashboard.\", \"mitigation\": \"Налаштувати вікна агрегації (watermarking) уanalytics-dashboard тривалістю 1 година для врахування запізнілих подій.\"}]}"
+  },
+  {
+   "t": 29.3,
+   "author": "contract_team",
+   "node": "reviews@2",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 29.92,
+   "author": "architect",
+   "node": "architect@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 29.92,
+   "author": "contract_team",
+   "node": "gate@2",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 29.92,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: super-stream\n- Ключ порядку: userId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nSuper-stream обрано через високе навантаження 1500 подій/с та необхідність масштабування партицій. Порядок подій гарантується в межах користувача за допомогою поля userId. Термін зберігання 7 днів дозволяє сервісам читати та перераховувати історію метрик за цей період.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Точний час коли подія сталася в UTC. |\n| schemaVersion | integer | так | ні | Версія контракту події. |\n| userId | string | так | ні | Непрозорий ідентифікатор користувача для групування подій. |\n| sessionId | string | так | ні | Унікальний ідентифікатор поточної сесії користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача. |\n| pageUrl | string | так | ні | URL сторінки, яку переглянув користувач. |\n| referrerUrl | string | ні | ні | URL попередньої сторінки. |\n| userAgent | string | так | ні | Рядок браузера та операційної системи. |\n| utmSource | string | ні | ні | Маркетингове джерело трафіку для сегментації. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 1,\n  \"userId\": \"usr_987654321\",\n  \"sessionId\": \"ses_123456789\",\n  \"sequence\": 42,\n  \"pageUrl\": \"https://example.com/products/123\",\n  \"referrerUrl\": \"https://example.com/\",\n  \"userAgent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64)\",\n  \"utmSource\": \"google\"\n}\n```\n\n## Припущення\n- Навантаження розподіляється рівномірно між споживачами через RabbitMQ Streams.\n- Ідентифікатор користувача є неособистим унікальним хешем замість ПІБ чи email.\n- Необхідність повторного читання історії забезпечується механізмом RabbitMQ Stream.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- deviceType або додаткові параметри пристрою для розширеної аналітики на analytics-dashboard\n\nЕволюція схеми:\n- Додавання нових UTM-міток або рекламних параметрів campaign та medium, сумісна зміна\n- Зміна структури або типу поля userId з рядка на інший формат, зламуюча зміна\n\n## Ризики\n- **storage** (high): Зберігання 1500 подій/с протягом 7 днів вимагає приблизно 900 мільйонів повідомлень, що призведе до швидкого вичерпання дискового простору брокера повідомлень RabbitMQ Streams. → Встановити обмеження розміру диска в політиках RabbitMQ Streams або запровадити агрегацію даних на стороні analytics-dashboard перед збереженням.\n- **ordering** (medium): Використання RabbitMQ Super-Stream гарантує порядок за ключем userId, але у разі ребалансування партицій споживачі можуть обробити повідомлення зі старою послідовністю (sequence). → Змусити session-service відкидати або буферизувати події, якщо вхідний sequence менший або дорівнює останньому збереженому для даного userId.\n- **poison messages** (high): Оскільки RabbitMQ Streams не підтримують dead letter exchanges, помилка десеріалізації події в session-service призведе до нескінченного циклу повторної доставки повідомлення. → Реалізувати локальну обробку помилок та логування у споживача з подальшим переміщенням невалідного повідомлення до локальної таблиці помилкових подій у БД.\n- **late events** (medium): Події з полеміки occurredAt можуть надходити із запізненням через проблеми з мережею на кліенті, що спотворить розрахунок метрик у реальному часі на analytics-dashboard. → Налаштувати вікна агрегації (watermarking) уanalytics-dashboard тривалістю 1 година для врахування запізнілих подій.\n\n## Рішення\nAPPROVE, чернеток: 2, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "designer": 2,
+  "consumer_reviewer": 2,
+  "reliability_reviewer": 2,
+  "architect": 2
+ },
+ "tokens": {
+  "designer": 3646,
+  "consumer_reviewer": 2218,
+  "reliability_reviewer": 2639,
+  "architect": 4541
+ },
+ "seconds": 29.92
+}

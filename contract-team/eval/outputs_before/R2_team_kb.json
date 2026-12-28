@@ -1,0 +1,252 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "payment.completed",
+   "producer": "payment-service",
+   "consumers": [
+    "receipt-service надсилає чек покупцю на електронну пошту"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події у форматі UTC",
+     "example": "2023-10-25T14:30:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події",
+     "example": "1"
+    },
+    {
+     "name": "paymentId",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор платежу в системі",
+     "example": "PAY-987654321"
+    },
+    {
+     "name": "orderId",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Ідентифікатор замовлення, за яке здійснено оплату",
+     "example": "ORD-123456789"
+    },
+    {
+     "name": "amount",
+     "type": "number",
+     "required": true,
+     "personal_data": false,
+     "description": "Сума успішно проведеного платежу",
+     "example": "1500.00"
+    },
+    {
+     "name": "currency",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Валюта платежу у форматі ISO 4217",
+     "example": "UAH"
+    },
+    {
+     "name": "customerEmail",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Електронна пошта покупця для надсилання фіскального чека",
+     "example": "customer@example.com"
+    }
+   ],
+   "queue_type": "quorum",
+   "ordering_key": "",
+   "retention": "",
+   "dead_letter_exchange": "dlx.payment.completed",
+   "rationale": "Обрано Quorum Queue, оскільки події платежів є критично важливими і їх не можна втрачати. Порядок обробки подій не має значення, а наявність Dead Letter Exchange дозволяє безпечно обробляти помилки та невдалі спроби надсилання чеків. Історія подій не потребує перечитування.",
+   "assumptions": [
+    "Навантаження становить до 20 подій на секунду, що повністю покривається можливостями RabbitMQ Quorum Queues.",
+    "Сервіс надсилання чеків має реалізувати ідемпотентність для запобігання дублюванню чеків у разі повторної доставки.",
+    "Для передачі повідомлень використовується гарантія доставки At-least-once із Publisher Confirms та Consumer Acknowledgements."
+   ]
+  },
+  "knowledge": "- Обрано брокер повідомлень **RabbitMQ** для передачі подій між сервісами [[Вибір брокера#Що обрано і чому?]].\n- Для надійного збереження подій платежів, які не можна втратити, використовується **Quorum Queue** з реплікацією на базі Raft і збереженням на диск [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]].\n- Використовується гарантія доставки **At-least-once** із механізмами **Publisher Confirms** та **Consumer Acknowledgements** [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n- Через гарантію **At-least-once** можливі дублікати повідомлень, тому обробка в сервісі надсилання чеків має бути ідемпотентною [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].",
+  "searches": 1,
+  "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 5,
+   "missing_data": [],
+   "evolution": [
+    "Додавання поля taxpayerNumber для юридичних осіб або ФОП (compatible)",
+    "Зміна формату поля amount з числа на об'єкт з валютою та мінорними одиницями (breaking)"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "loss",
+     "severity": "high",
+     "description": "Ризик втрати події payment.completed призведе до того, що покупець не отримає чек на електронну пошту, що є порушенням фіскального законодавства.",
+     "mitigation": "Використовувати quorum-чергу в RabbitMQ із підтвердженням доставки acknowledgements та увімкненими publisher confirms на стороні payment-service."
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Через гарантію доставки at-least-once сервіс receipt-service може отримати ту саму подію кілька разів і надіслати покупцеві кілька однакових чеків.",
+     "mitigation": "Сервіс receipt-service повинен реалізувати ідемпотентність на основі поля paymentId або eventId із використанням бази даних для перевірки вже опрацьованих платежів."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Повідомлення з пошкодженими даними або помилкою у зовнішньому поштовому API викликатиме нескінченний цикл передовірки та заблокує чергу.",
+     "mitigation": "Налаштувати dead_letter_exchange із обмеженням кількості повторних спроб (x-delivery-limit) для перенаправлення проблемних повідомлень у DLQ."
+    },
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Поле customerEmail містить персональні дані, які зберігаються у відкритому вигляді в брокері повідомлень та логах.",
+     "mitigation": "Обולікувати передачу персональних даних через шифрування на рівні каналу TLS та налаштувати коротку політику збереження (retention) повідомлень у черзі після їх успішного споживання."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події payment.completed\n\n- Публікує: payment-service\n- Читають: receipt-service надсилає чек покупцю на електронну пошту\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.payment.completed\n\nОбрано Quorum Queue, оскільки події платежів є критично важливими і їх не можна втрачати. Порядок обробки подій не має значення, а наявність Dead Letter Exchange дозволяє безпечно обробляти помилки та невдалі спроби надсилання чеків. Історія подій не потребує перечитування.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| paymentId | string | так | ні | Унікальний ідентифікатор платежу в системі |\n| orderId | string | так | ні | Ідентифікатор замовлення, за яке здійснено оплату |\n| amount | number | так | ні | Сума успішно проведеного платежу |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для надсилання фіскального чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"paymentId\": \"PAY-987654321\",\n  \"orderId\": \"ORD-123456789\",\n  \"amount\": 1500.0,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження становить до 20 подій на секунду, що повністю покривається можливостями RabbitMQ Quorum Queues.\n- Сервіс надсилання чеків має реалізувати ідемпотентність для запобігання дублюванню чеків у разі повторної доставки.\n- Для передачі повідомлень використовується гарантія доставки At-least-once із Publisher Confirms та Consumer Acknowledgements.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля taxpayerNumber для юридичних осіб або ФОП (compatible)\n- Зміна формату поля amount з числа на об'єкт з валютою та мінорними одиницями (breaking)\n\n## Ризики\n- **loss** (high): Ризик втрати події payment.completed призведе до того, що покупець не отримає чек на електронну пошту, що є порушенням фіскального законодавства. → Використовувати quorum-чергу в RabbitMQ із підтвердженням доставки acknowledgements та увімкненими publisher confirms на стороні payment-service.\n- **duplicates** (medium): Через гарантію доставки at-least-once сервіс receipt-service може отримати ту саму подію кілька разів і надіслати покупцеві кілька однакових чеків. → Сервіс receipt-service повинен реалізувати ідемпотентність на основі поля paymentId або eventId із використанням бази даних для перевірки вже опрацьованих платежів.\n- **poison messages** (high): Повідомлення з пошкодженими даними або помилкою у зовнішньому поштовому API викликатиме нескінченний цикл передовірки та заблокує чергу. → Налаштувати dead_letter_exchange із обмеженням кількості повторних спроб (x-delivery-limit) для перенаправлення проблемних повідомлень у DLQ.\n- **personal data** (high): Поле customerEmail містить персональні дані, які зберігаються у відкритому вигляді в брокері повідомлень та логах. → Обולікувати передачу персональних даних через шифрування на рівні каналу TLS та налаштувати коротку політику збереження (retention) повідомлень у черзі після їх успішного споживання.\n\n## Факти з бази знань\n- Обрано брокер повідомлень **RabbitMQ** для передачі подій між сервісами [[Вибір брокера#Що обрано і чому?]].\n- Для надійного збереження подій платежів, які не можна втратити, використовується **Quorum Queue** з реплікацією на базі Raft і збереженням на диск [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]].\n- Використовується гарантія доставки **At-least-once** із механізмами **Publisher Confirms** та **Consumer Acknowledgements** [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n- Через гарантію **At-least-once** можливі дублікати повідомлень, тому обробка в сервісі надсилання чеків має бути ідемпотентною [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 1.28,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"сервіс платежів надсилання чеків broker queue delivery\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 1.6,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 3.34,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "- Обрано брокер повідомлень **RabbitMQ** для передачі подій між сервісами [[Вибір брокера#Що обрано і чому?]].\n- Для надійного збереження подій платежів, які не можна втратити, використовується **Quorum Queue** з реплікацією на базі Raft і збереженням на диск [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]].\n- Використовується гарантія доставки **At-least-once** із механізмами **Publisher Confirms** та **Consumer Acknowledgements** [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n- Через гарантію **At-least-once** можливі дублікати повідомлень, тому обробка в сервісі надсилання чеків має бути ідемпотентною [[Гарантії доставки#Для чого потрібні Publisher Confirms?]]."
+  },
+  {
+   "t": 9.21,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"payment.completed\",\n  \"producer\": \"payment-service\",\n  \"consumers\": [\n    \"receipt-service надсилає чек покупцю на електронну пошту\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-25T14:30:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"paymentId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор платежу в системі\",\n      \"example\": \"PAY-987654321\"\n    },\n    {\n      \"name\": \"orderId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ідентифікатор замовлення, за яке здійснено оплату\",\n      \"example\": \"ORD-123456789\"\n    },\n    {\n      \"name\": \"amount\",\n      \"type\": \"number\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Сума успішно проведеного платежу\",\n      \"example\": \"1500.00\"\n    },\n    {\n      \"name\": \"currency\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Валюта платежу у форматі ISO 4217\",\n      \"example\": \"UAH\"\n    },\n    {\n      \"name\": \"customerEmail\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Електронна пошта покупця для надсилання фіскального чека\",\n      \"example\": \"customer@example.com\"\n    }\n  ],\n  \"queue_type\": \"quorum\",\n  \"ordering_key\": \"\",\n  \"retention\": \"\",\n    \"dead_letter_exchange\": \"dlx.payment.completed\",\n  \"rationale\": \"Обрано Quorum Queue, оскільки події платежів є критично важливими і їх не можна втрачати. Порядок обробки подій не має значення, а наявність Dead Letter Exchange дозволяє безпечно обробляти помилки та невдалі спроби надсилання чеків. Історія подій не потребує перечитування.\",\n  \"assumptions\": [\n    \"Навантаження становить до 20 подій на секунду, що повністю покривається можливостями RabbitMQ Quorum Queues.\",\n    \"Сервіс надсилання чеків має реалізувати ідемпотентність для запобігання дублюванню чеків у разі повторної доставки.\",\n    \"Для передачі повідомлень використовується гарантія доставки At-least-once із Publisher Confirms та Consumer Acknowledgements.\"\n  ]\n}"
+  },
+  {
+   "t": 9.21,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 10.2,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 5,\n  \"missing_data\": [],\n  \"evolution\": [\n    \"Додавання поля taxpayerNumber для юридичних осіб або ФОП (compatible)\",\n    \"Зміна формату поля amount з числа на об'єкт з валютою та мінорними одиницями (breaking)\"\n  ]\n}"
+  },
+  {
+   "t": 11.18,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"loss\", \"severity\": \"high\", \"description\": \"Ризик втрати події payment.completed призведе до того, що покупець не отримає чек на електронну пошту, що є порушенням фіскального законодавства.\", \"mitigation\": \"Використовувати quorum-чергу в RabbitMQ із підтвердженням доставки acknowledgements та увімкненими publisher confirms на стороні payment-service.\"}, {\"category\": \"duplicates\", \"severity\": \"medium\", \"description\": \"Через гарантію доставки at-least-once сервіс receipt-service може отримати ту саму подію кілька разів і надіслати покупцеві кілька однакових чеків.\", \"mitigation\": \"Сервіс receipt-service повинен реалізувати ідемпотентність на основі поля paymentId або eventId із використанням бази даних для перевірки вже опрацьованих платежів.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Повідомлення з пошкодженими даними або помилкою у зовнішньому поштовому API викликатиме нескінченний цикл передовірки та заблокує чергу.\", \"mitigation\": \"Налаштувати dead_letter_exchange із обмеженням кількості повторних спроб (x-delivery-limit) для перенаправлення проблемних повідомлень у DLQ.\"}, {\"category\": \"personal data\", \"severity\": \"high\", \"description\": \"Поле customerEmail містить персональні дані, які зберігаються у відкритому вигляді в брокері повідомлень та логах.\", \"mitigation\": \"Обולікувати передачу персональних даних через шифрування на рівні каналу TLS та налаштувати коротку політику збереження (retention) повідомлень у черзі після їх успішного споживання.\"}]}"
+  },
+  {
+   "t": 11.18,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 17.09,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 17.1,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 17.1,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події payment.completed\n\n- Публікує: payment-service\n- Читають: receipt-service надсилає чек покупцю на електронну пошту\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.payment.completed\n\nОбрано Quorum Queue, оскільки події платежів є критично важливими і їх не можна втрачати. Порядок обробки подій не має значення, а наявність Dead Letter Exchange дозволяє безпечно обробляти помилки та невдалі спроби надсилання чеків. Історія подій не потребує перечитування.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| paymentId | string | так | ні | Унікальний ідентифікатор платежу в системі |\n| orderId | string | так | ні | Ідентифікатор замовлення, за яке здійснено оплату |\n| amount | number | так | ні | Сума успішно проведеного платежу |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для надсилання фіскального чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"paymentId\": \"PAY-987654321\",\n  \"orderId\": \"ORD-123456789\",\n  \"amount\": 1500.0,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження становить до 20 подій на секунду, що повністю покривається можливостями RabbitMQ Quorum Queues.\n- Сервіс надсилання чеків має реалізувати ідемпотентність для запобігання дублюванню чеків у разі повторної доставки.\n- Для передачі повідомлень використовується гарантія доставки At-least-once із Publisher Confirms та Consumer Acknowledgements.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля taxpayerNumber для юридичних осіб або ФОП (compatible)\n- Зміна формату поля amount з числа на об'єкт з валютою та мінорними одиницями (breaking)\n\n## Ризики\n- **loss** (high): Ризик втрати події payment.completed призведе до того, що покупець не отримає чек на електронну пошту, що є порушенням фіскального законодавства. → Використовувати quorum-чергу в RabbitMQ із підтвердженням доставки acknowledgements та увімкненими publisher confirms на стороні payment-service.\n- **duplicates** (medium): Через гарантію доставки at-least-once сервіс receipt-service може отримати ту саму подію кілька разів і надіслати покупцеві кілька однакових чеків. → Сервіс receipt-service повинен реалізувати ідемпотентність на основі поля paymentId або eventId із використанням бази даних для перевірки вже опрацьованих платежів.\n- **poison messages** (high): Повідомлення з пошкодженими даними або помилкою у зовнішньому поштовому API викликатиме нескінченний цикл передовірки та заблокує чергу. → Налаштувати dead_letter_exchange із обмеженням кількості повторних спроб (x-delivery-limit) для перенаправлення проблемних повідомлень у DLQ.\n- **personal data** (high): Поле customerEmail містить персональні дані, які зберігаються у відкритому вигляді в брокері повідомлень та логах. → Обולікувати передачу персональних даних через шифрування на рівні каналу TLS та налаштувати коротку політику збереження (retention) повідомлень у черзі після їх успішного споживання.\n\n## Факти з бази знань\n- Обрано брокер повідомлень **RabbitMQ** для передачі подій між сервісами [[Вибір брокера#Що обрано і чому?]].\n- Для надійного збереження подій платежів, які не можна втратити, використовується **Quorum Queue** з реплікацією на базі Raft і збереженням на диск [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]].\n- Використовується гарантія доставки **At-least-once** із механізмами **Publisher Confirms** та **Consumer Acknowledgements** [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n- Через гарантію **At-least-once** можливі дублікати повідомлень, тому обробка в сервісі надсилання чеків має бути ідемпотентною [[Гарантії доставки#Для чого потрібні Publisher Confirms?]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 1438,
+  "designer": 1764,
+  "consumer_reviewer": 985,
+  "reliability_reviewer": 1321,
+  "architect": 2109
+ },
+ "seconds": 17.1
+}

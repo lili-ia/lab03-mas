@@ -1,0 +1,255 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "order.paid",
+   "producer": "payment-service",
+   "consumers": [
+    "receipt-service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "a1b2c3d4-e5f6-7890-abcd-ef0123456789"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події у форматі UTC",
+     "example": "2023-10-25T14:30:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події",
+     "example": "1"
+    },
+    {
+     "name": "orderId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Ідентифікатор оплаченого замовлення",
+     "example": "f9876543-2101-fedc-ba98-76543210fedc"
+    },
+    {
+     "name": "paymentId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Ідентифікатор транзакції платежу",
+     "example": "12345678-abcd-ef01-2345-6789abcdef01"
+    },
+    {
+     "name": "amount",
+     "type": "number",
+     "required": true,
+     "personal_data": false,
+     "description": "Сплачена сума за замовлення",
+     "example": "1500.50"
+    },
+    {
+     "name": "currency",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Валюта платежу у форматі ISO 4217",
+     "example": "UAH"
+    },
+    {
+     "name": "customerEmail",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Електронна пошта покупця для відправки чека",
+     "example": "customer@example.com"
+    }
+   ],
+   "queue_type": "quorum",
+   "ordering_key": "",
+   "retention": "",
+   "dead_letter_exchange": "dlx.order.paid",
+   "rationale": "Обрано quorum чергу, оскільки подію повинен надійно обробити рівно один споживач (сервіс надсилання чеків) без втрати даних, а порядок подій не має значення. Наявність dead-letter exchange гарантує обробку помилок у разі збоїв надсилання чека. Історія подій не потребує збереження чи перечитування.",
+   "assumptions": [
+    "Навантаження не перевищує 20 подій на секунду.",
+    "Сервіс надсилання чеків використовує єдину групу споживачів.",
+    "Валюта платежу передається у стандартному трилітерному форматі.",
+    "Поштова адреса покупця є обов'язковою для формування та надсилання електронного чека."
+   ]
+  },
+  "knowledge": "Нічого не знайдено в базі знань.",
+  "searches": 2,
+  "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 5,
+   "missing_data": [],
+   "evolution": [
+    "Додавання поля items для деталізації списку товарів у чеку, сумісне",
+    "Додавання поля taxNumber для податкового номера покупця, сумісне",
+    "Зміна типу поля amount з number на об'єкт з валютою та значенням, ламаюче"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "loss",
+     "severity": "high",
+     "description": "Ризик втрати події order.paid у разі падіння брокера до підтвердження отримання споживачем receipt-service.",
+     "mitigation": "Використовувати quorum чергу з підтвердженням вручну (manual acknowledgments) у receipt-service та налаштованим publisher confirms у payment-service."
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Повторна доставка події order.paid через мережеві таймаути може призвести до дублювання відправки чека покупцю.",
+     "mitigation": "Впровадити ідемпотентність у receipt-service на основі paymentId або eventId із використанням бази даних для перевірки вже оброблених транзакцій."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Помилка інтеграції з поштовим сервером призведе до нескінченного повторного опрацювання (requeue) події order.paid в quorum черзі.",
+     "mitigation": "Налаштувати лічильник спроб доставки (delivery limit) у quorum черзі з подальшим перенаправленням у dead_letter_exchange на DLX чергу для ручного розбору."
+    },
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Поле customerEmail містить персональні дані (PII), які зберігаються в відкритому вигляді в черзі та логах.",
+     "mitigation": "Обולікувати передачу персональних даних згідно з GDPR/ЗУ про захист персональних даних, обмежити доступ до брокера та налаштувати маскування customerEmail у системних логах receipt-service."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події order.paid\n\n- Публікує: payment-service\n- Читають: receipt-service\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.order.paid\n\nОбрано quorum чергу, оскільки подію повинен надійно обробити рівно один споживач (сервіс надсилання чеків) без втрати даних, а порядок подій не має значення. Наявність dead-letter exchange гарантує обробку помилок у разі збоїв надсилання чека. Історія подій не потребує збереження чи перечитування.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| orderId | uuid | так | ні | Ідентифікатор оплаченого замовлення |\n| paymentId | uuid | так | ні | Ідентифікатор транзакції платежу |\n| amount | number | так | ні | Сплачена сума за замовлення |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для відправки чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7890-abcd-ef0123456789\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"orderId\": \"f9876543-2101-fedc-ba98-76543210fedc\",\n  \"paymentId\": \"12345678-abcd-ef01-2345-6789abcdef01\",\n  \"amount\": 1500.5,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження не перевищує 20 подій на секунду.\n- Сервіс надсилання чеків використовує єдину групу споживачів.\n- Валюта платежу передається у стандартному трилітерному форматі.\n- Поштова адреса покупця є обов'язковою для формування та надсилання електронного чека.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля items для деталізації списку товарів у чеку, сумісне\n- Додавання поля taxNumber для податкового номера покупця, сумісне\n- Зміна типу поля amount з number на об'єкт з валютою та значенням, ламаюче\n\n## Ризики\n- **loss** (high): Ризик втрати події order.paid у разі падіння брокера до підтвердження отримання споживачем receipt-service. → Використовувати quorum чергу з підтвердженням вручну (manual acknowledgments) у receipt-service та налаштованим publisher confirms у payment-service.\n- **duplicates** (medium): Повторна доставка події order.paid через мережеві таймаути може призвести до дублювання відправки чека покупцю. → Впровадити ідемпотентність у receipt-service на основі paymentId або eventId із використанням бази даних для перевірки вже оброблених транзакцій.\n- **poison messages** (high): Помилка інтеграції з поштовим сервером призведе до нескінченного повторного опрацювання (requeue) події order.paid в quorum черзі. → Налаштувати лічильник спроб доставки (delivery limit) у quorum черзі з подальшим перенаправленням у dead_letter_exchange на DLX чергу для ручного розбору.\n- **personal data** (high): Поле customerEmail містить персональні дані (PII), які зберігаються в відкритому вигляді в черзі та логах. → Обולікувати передачу персональних даних згідно з GDPR/ЗУ про захист персональних даних, обмежити доступ до брокера та налаштувати маскування customerEmail у системних логах receipt-service.\n\n## Факти з бази знань\nНічого не знайдено в базі знань.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 0.48,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"required fields event contract\"})",
+    "search_knowledge({\"query\": \"queue type delivery guarantee late events\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 1.16,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.04,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нічого не знайдено в базі знань."
+  },
+  {
+   "t": 15.51,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"order.paid\",\n  \"producer\": \"payment-service\",\n  \"consumers\": [\n    \"receipt-service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"a1b2c3d4-e5f6-7890-abcd-ef0123456789\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-25T14:30:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"orderId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ідентифікатор оплаченого замовлення\",\n      \"example\": \"f9876543-2101-fedc-ba98-76543210fedc\"\n    },\n    {\n      \"name\": \"paymentId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ідентифікатор транзакції платежу\",\n      \"example\": \"12345678-abcd-ef01-2345-6789abcdef01\"\n    },\n    {\n      \"name\": \"amount\",\n      \"type\": \"number\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Сплачена сума за замовлення\",\n      \"example\": \"1500.50\"\n    },\n    {\n      \"name\": \"currency\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Валюта платежу у форматі ISO 4217\",\n      \"example\": \"UAH\"\n    },\n    {\n      \"name\": \"customerEmail\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Електронна пошта покупця для відправки чека\",\n      \"example\": \"customer@example.com\"\n    }\n  ],\n  \"queue_type\": \"quorum\",\n  \"ordering_key\": \"\",\n  \"retention\": \"\",\n  \"dead_letter_exchange\": \"dlx.order.paid\",\n  \"rationale\": \"Обрано quorum чергу, оскільки подію повинен надійно обробити рівно один споживач (сервіс надсилання чеків) без втрати даних, а порядок подій не має значення. Наявність dead-letter exchange гарантує обробку помилок у разі збоїв надсилання чека. Історія подій не потребує збереження чи перечитування.\",\n  \"assumptions\": [\n    \"Навантаження не перевищує 20 подій на секунду.\",\n    \"Сервіс надсилання чеків використовує єдину групу споживачів.\",\n    \"Валюта платежу передається у стандартному трилітерному форматі.\",\n    \"Поштова адреса покупця є обов'язковою для формування та надсилання електронного чека.\"\n  ]\n}"
+  },
+  {
+   "t": 15.51,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 16.62,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"usability\": 5, \"missing_data\": [], \"evolution\": [\"Додавання поля items для деталізації списку товарів у чеку, сумісне\", \"Додавання поля taxNumber для податкового номера покупця, сумісне\", \"Зміна типу поля amount з number на об'єкт з валютою та значенням, ламаюче\"]}"
+  },
+  {
+   "t": 25.88,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"loss\", \"severity\": \"high\", \"description\": \"Ризик втрати події order.paid у разі падіння брокера до підтвердження отримання споживачем receipt-service.\", \"mitigation\": \"Використовувати quorum чергу з підтвердженням вручну (manual acknowledgments) у receipt-service та налаштованим publisher confirms у payment-service.\"}, {\"category\": \"duplicates\", \"severity\": \"medium\", \"description\": \"Повторна доставка події order.paid через мережеві таймаути може призвести до дублювання відправки чека покупцю.\", \"mitigation\": \"Впровадити ідемпотентність у receipt-service на основі paymentId або eventId із використанням бази даних для перевірки вже оброблених транзакцій.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Помилка інтеграції з поштовим сервером призведе до нескінченного повторного опрацювання (requeue) події order.paid в quorum черзі.\", \"mitigation\": \"Налаштувати лічильник спроб доставки (delivery limit) у quorum черзі з подальшим перенаправленням у dead_letter_exchange на DLX чергу для ручного розбору.\"}, {\"category\": \"personal data\", \"severity\": \"high\", \"description\": \"Поле customerEmail містить персональні дані (PII), які зберігаються в відкритому вигляді в черзі та логах.\", \"mitigation\": \"Обולікувати передачу персональних даних згідно з GDPR/ЗУ про захист персональних даних, обмежити доступ до брокера та налаштувати маскування customerEmail у системних логах receipt-service.\"}]}"
+  },
+  {
+   "t": 25.88,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 34.47,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 34.47,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 34.47,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події order.paid\n\n- Публікує: payment-service\n- Читають: receipt-service\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.order.paid\n\nОбрано quorum чергу, оскільки подію повинен надійно обробити рівно один споживач (сервіс надсилання чеків) без втрати даних, а порядок подій не має значення. Наявність dead-letter exchange гарантує обробку помилок у разі збоїв надсилання чека. Історія подій не потребує збереження чи перечитування.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| orderId | uuid | так | ні | Ідентифікатор оплаченого замовлення |\n| paymentId | uuid | так | ні | Ідентифікатор транзакції платежу |\n| amount | number | так | ні | Сплачена сума за замовлення |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для відправки чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7890-abcd-ef0123456789\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"orderId\": \"f9876543-2101-fedc-ba98-76543210fedc\",\n  \"paymentId\": \"12345678-abcd-ef01-2345-6789abcdef01\",\n  \"amount\": 1500.5,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження не перевищує 20 подій на секунду.\n- Сервіс надсилання чеків використовує єдину групу споживачів.\n- Валюта платежу передається у стандартному трилітерному форматі.\n- Поштова адреса покупця є обов'язковою для формування та надсилання електронного чека.\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля items для деталізації списку товарів у чеку, сумісне\n- Додавання поля taxNumber для податкового номера покупця, сумісне\n- Зміна типу поля amount з number на об'єкт з валютою та значенням, ламаюче\n\n## Ризики\n- **loss** (high): Ризик втрати події order.paid у разі падіння брокера до підтвердження отримання споживачем receipt-service. → Використовувати quorum чергу з підтвердженням вручну (manual acknowledgments) у receipt-service та налаштованим publisher confirms у payment-service.\n- **duplicates** (medium): Повторна доставка події order.paid через мережеві таймаути може призвести до дублювання відправки чека покупцю. → Впровадити ідемпотентність у receipt-service на основі paymentId або eventId із використанням бази даних для перевірки вже оброблених транзакцій.\n- **poison messages** (high): Помилка інтеграції з поштовим сервером призведе до нескінченного повторного опрацювання (requeue) події order.paid в quorum черзі. → Налаштувати лічильник спроб доставки (delivery limit) у quorum черзі з подальшим перенаправленням у dead_letter_exchange на DLX чергу для ручного розбору.\n- **personal data** (high): Поле customerEmail містить персональні дані (PII), які зберігаються в відкритому вигляді в черзі та логах. → Обולікувати передачу персональних даних згідно з GDPR/ЗУ про захист персональних даних, обмежити доступ до брокера та налаштувати маскування customerEmail у системних логах receipt-service.\n\n## Факти з бази знань\nНічого не знайдено в базі знань.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 1743,
+  "designer": 1367,
+  "consumer_reviewer": 999,
+  "reliability_reviewer": 1309,
+  "architect": 2112
+ },
+ "seconds": 34.47
+}

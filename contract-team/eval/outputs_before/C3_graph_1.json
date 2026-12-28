@@ -1,0 +1,239 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "У події page.viewed хочемо перейменувати поле pageUrl на url. Подію читають сервіс сесій і дашборд. Чи сумісна ця зміна для споживачів і як її провести?",
+ "state": {
+  "drafts": 2,
+  "feedback": "Виправ формальні помилки: Порядок важливий, тому потрібне обов'язкове поле sequence типу integer.",
+  "contract": {
+   "event_name": "page.viewed",
+   "producer": "frontend-gateway",
+   "consumers": [
+    "session-service",
+    "analytics-dashboard"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події в UTC.",
+     "example": "2023-10-27T10:00:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схем контрактів.",
+     "example": "2"
+    },
+    {
+     "name": "sessionId",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Ключ впорядкування для сесії користувача.",
+     "example": "sess_987654"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах сесії.",
+     "example": "1"
+    },
+    {
+     "name": "url",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Нова адреса переглянутої сторінки.",
+     "example": "https://example.com/checkout"
+    },
+    {
+     "name": "pageUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Застаріла адреса сторінки для зворотної сумісності.",
+     "example": "https://example.com/checkout"
+    },
+    {
+     "name": "userAgent",
+     "type": "string",
+     "required": false,
+     "personal_data": true,
+     "description": "Браузер та операційна система користувача.",
+     "example": "Mozilla/5.0"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "sessionId",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Тип черги stream обрано для збереження історії подій та можливості перепитування дашбордом. Ключ впорядкування sessionId разом із полем sequence гарантує збереження чіткої послідовності подій в межах однієї сесії. Зміна назви поля проводиться через додавання нового поля url та тимчасове збереження застарілого pageUrl для плавної міграції споживачів.",
+   "assumptions": [
+    "Зміна є несумісною напряму, тому застосовується підхід з паралельною підтримкою полів.",
+    "Споживачі оновлюють код поступово за схемою version 2.",
+    "Продюсер публікує обидва поля одночасно протягом перехідного періоду."
+   ]
+  },
+  "knowledge": "",
+  "searches": 0,
+  "request": "У події page.viewed хочемо перейменувати поле pageUrl на url. Подію читають сервіс сесій і дашборд. Чи сумісна ця зміна для споживачів і як її провести?",
+  "format_issues": [],
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "loss",
+     "severity": "high",
+     "description": "Зникнення даних у споживачів session-service та analytics-dashboard, якщо вони почнуть читати поле url до оновлення свого коду або якщо продюсер перестане передавати pageUrl раніше часу.",
+     "mitigation": "Продюсер frontend-gateway повинен одночасно заповнювати поля pageUrl та url у події page.viewed протягом перехідного періоду, а споживачі повинні оновити код для читання url перед видаленням pageUrl."
+    },
+    {
+     "category": "poison messages",
+     "severity": "medium",
+     "description": "Поява невалідних повідомлень або помилок десеріалізації у session-service чи analytics-dashboard через те, що нове поле url відсутнє у старих подіях або має непередбачений формат.",
+     "mitigation": "Оскільки RabbitMQ streams не підтримують dead letter exchanges, споживачі повинні реалізувати логіку логування та пропускання помилкових подій у власній обробці на рівні коду."
+    },
+    {
+     "category": "ordering",
+     "severity": "low",
+     "description": "Порушення хронологічного порядку обробки подій page.viewed у session-service через зміну структури події та перехід на нове поле.",
+     "mitigation": "Використовувати ключа впорядкування sessionId разом із полем sequence та гарантувати, що оновлення схеми не змінює маршрутизацію повідомлень у stream черзі."
+    }
+   ]
+  },
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "Ідентифікатор користувача userId для аналітики та сесій",
+    "Реферер сторінки referrerUrl для відстеження джерел трафіку"
+   ],
+   "evolution": [
+    "Перейменування поля pageUrl на url є несумісною зміною breaking, оскільки вимагає оновлення коду всіх споживачів",
+    "Додавання нового обов'язкового поля url є сумісною зміною compatible на етапі міграції, оскільки старе поле поки що підтримується",
+    "Видалення старого поля pageUrl є несумісною зміною breaking після завершення міграції споживачів"
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події page.viewed\n\n- Публікує: frontend-gateway\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: stream\n- Ключ порядку: sessionId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nТип черги stream обрано для збереження історії подій та можливості перепитування дашбордом. Ключ впорядкування sessionId разом із полем sequence гарантує збереження чіткої послідовності подій в межах однієї сесії. Зміна назви поля проводиться через додавання нового поля url та тимчасове збереження застарілого pageUrl для плавної міграції споживачів.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події в UTC. |\n| schemaVersion | integer | так | ні | Версія схем контрактів. |\n| sessionId | string | так | ні | Ключ впорядкування для сесії користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах сесії. |\n| url | string | так | ні | Нова адреса переглянутої сторінки. |\n| pageUrl | string | ні | ні | Застаріла адреса сторінки для зворотної сумісності. |\n| userAgent | string | ні | так | Браузер та операційна система користувача. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 2,\n  \"sessionId\": \"sess_987654\",\n  \"sequence\": 1,\n  \"url\": \"https://example.com/checkout\",\n  \"pageUrl\": \"https://example.com/checkout\",\n  \"userAgent\": \"Mozilla/5.0\"\n}\n```\n\n## Припущення\n- Зміна є несумісною напряму, тому застосовується підхід з паралельною підтримкою полів.\n- Споживачі оновлюють код поступово за схемою version 2.\n- Продюсер публікує обидва поля одночасно протягом перехідного періоду.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Ідентифікатор користувача userId для аналітики та сесій\n- Реферер сторінки referrerUrl для відстеження джерел трафіку\n\nЕволюція схеми:\n- Перейменування поля pageUrl на url є несумісною зміною breaking, оскільки вимагає оновлення коду всіх споживачів\n- Додавання нового обов'язкового поля url є сумісною зміною compatible на етапі міграції, оскільки старе поле поки що підтримується\n- Видалення старого поля pageUrl є несумісною зміною breaking після завершення міграції споживачів\n\n## Ризики\n- **loss** (high): Зникнення даних у споживачів session-service та analytics-dashboard, якщо вони почнуть читати поле url до оновлення свого коду або якщо продюсер перестане передавати pageUrl раніше часу. → Продюсер frontend-gateway повинен одночасно заповнювати поля pageUrl та url у події page.viewed протягом перехідного періоду, а споживачі повинні оновити код для читання url перед видаленням pageUrl.\n- **poison messages** (medium): Поява невалідних повідомлень або помилок десеріалізації у session-service чи analytics-dashboard через те, що нове поле url відсутнє у старих подіях або має непередбачений формат. → Оскільки RabbitMQ streams не підтримують dead letter exchanges, споживачі повинні реалізувати логіку логування та пропускання помилкових подій у власній обробці на рівні коду.\n- **ordering** (low): Порушення хронологічного порядку обробки подій page.viewed у session-service через зміну структури події та перехід на нове поле. → Використовувати ключа впорядкування sessionId разом із полем sequence та гарантувати, що оновлення схеми не змінює маршрутизацію повідомлень у stream черзі.\n\n## Рішення\nAPPROVE, чернеток: 2, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 2.87,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"event_name\": \"page.viewed\", \"producer\": \"frontend-gateway\", \"consumers\": [\"session-service\", \"analytics-dashboard\"], \"fields\": [{\"name\": \"eventId\", \"type\": \"uuid\", \"required\": true, \"personal_data\": false, \"description\": \"Унікальний ідентифікатор події.\", \"example\": \"123e4567-e89b-12d3-a456-426614174000\"}, {\"name\": \"occurredAt\", \"type\": \"date-time\", \"required\": true, \"personal_data\": false, \"description\": \"Час виникнення події в UTC.\", \"example\": \"2023-10-27T10:00:00Z\"}, {\"name\": \"schemaVersion\", \"type\": \"integer\", \"required\": true, \"personal_data\": false, \"description\": \"Версія схем контрактів.\", \"example\": \"2\"}, {\"name\": \"sessionId\", \"type\": \"string\", \"required\": true, \"personal_data\": false, \"description\": \"Ключ впорядкування для сесії користувача.\", \"example\": \"sess_987654\"}, {\"name\": \"url\", \"type\": \"string\", \"required\": true, \"personal_data\": false, \"description\": \"Нова адреса переглянутої сторінки.\", \"example\": \"https://example.com/checkout\"}, {\"name\": \"pageUrl\", \"type\": \"string\", \"required\": false, \"personal_data\": false, \"description\": \"Застаріла адреса сторінки для зворотної сумісності.\", \"example\": \"https://example.com/checkout\"}, {\"name\": \"userAgent\", \"type\": \"string\", \"required\": false, \"personal_data\": true, \"description\": \"Браузер та операційна система користувача.\", \"example\": \"Mozilla/5.0\"}, {\"name\": \"referrer\", \"type\": \"string\", \"required\": false, \"personal_data\": false, \"description\": \"Попередній URL.\", \"example\": \"https://google.com\"}], \"queue_type\": \"stream\", \"ordering_key\": \"sessionId\", \"retention\": \"7D\", \"dead_letter_exchange\": \"\", \"rationale\": \"Тип черги stream обрано для збереження історії подій та можливості перепитування дашбордом. Ключ впорядкування sessionId гарантує збереження послідовності подій в межах однієї сесії. Зміна назви поля проводиться через додавання нового поля url та тимчасове збереження застарілого pageUrl для плавної міграції споживачів.\", \"assumptions\": [\"Зміна є несумісною напряму, тому застосовується підхід з паралельною підтримкою полів.\", \"Споживачі оновлюють код поступово за схемою version 2.\", \"Продюсер публікує обидва поля одночасно протягом перехідного періоду.\"]}"
+  },
+  {
+   "t": 2.88,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "fix",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.09,
+   "author": "designer",
+   "node": "designer@2",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"page.viewed\",\n  \"producer\": \"frontend-gateway\",\n  \"consumers\": [\n    \"session-service\",\n    \"analytics-dashboard\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час виникнення події в UTC.\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схем контрактів.\",\n      \"example\": \"2\"\n    },\n    {\n      \"name\": \"sessionId\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Ключ впорядкування для сесії користувача.\",\n      \"example\": \"sess_987654\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер події в межах сесії.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"url\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Нова адреса переглянутої сторінки.\",\n      \"example\": \"https://example.com/checkout\"\n    },\n    {\n      \"name\": \"pageUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Застаріла адреса сторінки для зворотної сумісності.\",\n      \"example\": \"https://example.com/checkout\"\n    },\n    {\n      \"name\": \"userAgent\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": true,\n      \"description\": \"Браузер та операційна система користувача.\",\n      \"example\": \"Mozilla/5.0\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"sessionId\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Тип черги stream обрано для збереження історії подій та можливості перепитування дашбордом. Ключ впорядкування sessionId разом із полем sequence гарантує збереження чіткої послідовності подій в межах однієї сесії. Зміна назви поля проводиться через додавання нового поля url та тимчасове збереження застарілого pageUrl для плавної міграції споживачів.\",\n  \"assumptions\": [\n    \"Зміна є несумісною напряму, тому застосовується підхід з паралельною підтримкою полів.\",\n    \"Споживачі оновлюють код поступово за схемою version 2.\",\n    \"Продюсер публікує обидва поля одночасно протягом перехідного періоду.\"\n  ]\n}"
+  },
+  {
+   "t": 7.1,
+   "author": "contract_team",
+   "node": "contract_check@2",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 15.47,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"loss\", \"severity\": \"high\", \"description\": \"Зникнення даних у споживачів session-service та analytics-dashboard, якщо вони почнуть читати поле url до оновлення свого коду або якщо продюсер перестане передавати pageUrl раніше часу.\", \"mitigation\": \"Продюсер frontend-gateway повинен одночасно заповнювати поля pageUrl та url у події page.viewed протягом перехідного періоду, а споживачі повинні оновити код для читання url перед видаленням pageUrl.\"}, {\"category\": \"poison messages\", \"severity\": \"medium\", \"description\": \"Поява невалідних повідомлень або помилок десеріалізації у session-service чи analytics-dashboard через те, що нове поле url відсутнє у старих подіях або має непередбачений формат.\", \"mitigation\": \"Оскільки RabbitMQ streams не підтримують dead letter exchanges, споживачі повинні реалізувати логіку логування та пропускання помилкових подій у власній обробці на рівні коду.\"}, {\"category\": \"ordering\", \"severity\": \"low\", \"description\": \"Порушення хронологічного порядку обробки подій page.viewed у session-service через зміну структури події та перехід на нове поле.\", \"mitigation\": \"Використовувати ключа впорядкування sessionId разом із полем sequence та гарантувати, що оновлення схеми не змінює маршрутизацію повідомлень у stream черзі.\"}]}"
+  },
+  {
+   "t": 20.44,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"Ідентифікатор користувача userId для аналітики та сесій\",\n    \"Реферер сторінки referrerUrl для відстеження джерел трафіку\"\n  ],\n  \"evolution\": [\n    \"Перейменування поля pageUrl на url є несумісною зміною breaking, оскільки вимагає оновлення коду всіх споживачів\",\n    \"Додавання нового обов'язкового поля url є сумісною зміною compatible на етапі міграції, оскільки старе поле поки що підтримується\",\n    \"Видалення старого поля pageUrl є несумісною зміною breaking після завершення міграції споживачів\"\n  ]\n}"
+  },
+  {
+   "t": 20.44,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 21.08,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 21.08,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 21.08,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події page.viewed\n\n- Публікує: frontend-gateway\n- Читають: session-service; analytics-dashboard\n- Черга RabbitMQ: stream\n- Ключ порядку: sessionId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nТип черги stream обрано для збереження історії подій та можливості перепитування дашбордом. Ключ впорядкування sessionId разом із полем sequence гарантує збереження чіткої послідовності подій в межах однієї сесії. Зміна назви поля проводиться через додавання нового поля url та тимчасове збереження застарілого pageUrl для плавної міграції споживачів.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події в UTC. |\n| schemaVersion | integer | так | ні | Версія схем контрактів. |\n| sessionId | string | так | ні | Ключ впорядкування для сесії користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах сесії. |\n| url | string | так | ні | Нова адреса переглянутої сторінки. |\n| pageUrl | string | ні | ні | Застаріла адреса сторінки для зворотної сумісності. |\n| userAgent | string | ні | так | Браузер та операційна система користувача. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 2,\n  \"sessionId\": \"sess_987654\",\n  \"sequence\": 1,\n  \"url\": \"https://example.com/checkout\",\n  \"pageUrl\": \"https://example.com/checkout\",\n  \"userAgent\": \"Mozilla/5.0\"\n}\n```\n\n## Припущення\n- Зміна є несумісною напряму, тому застосовується підхід з паралельною підтримкою полів.\n- Споживачі оновлюють код поступово за схемою version 2.\n- Продюсер публікує обидва поля одночасно протягом перехідного періоду.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Ідентифікатор користувача userId для аналітики та сесій\n- Реферер сторінки referrerUrl для відстеження джерел трафіку\n\nЕволюція схеми:\n- Перейменування поля pageUrl на url є несумісною зміною breaking, оскільки вимагає оновлення коду всіх споживачів\n- Додавання нового обов'язкового поля url є сумісною зміною compatible на етапі міграції, оскільки старе поле поки що підтримується\n- Видалення старого поля pageUrl є несумісною зміною breaking після завершення міграції споживачів\n\n## Ризики\n- **loss** (high): Зникнення даних у споживачів session-service та analytics-dashboard, якщо вони почнуть читати поле url до оновлення свого коду або якщо продюсер перестане передавати pageUrl раніше часу. → Продюсер frontend-gateway повинен одночасно заповнювати поля pageUrl та url у події page.viewed протягом перехідного періоду, а споживачі повинні оновити код для читання url перед видаленням pageUrl.\n- **poison messages** (medium): Поява невалідних повідомлень або помилок десеріалізації у session-service чи analytics-dashboard через те, що нове поле url відсутнє у старих подіях або має непередбачений формат. → Оскільки RabbitMQ streams не підтримують dead letter exchanges, споживачі повинні реалізувати логіку логування та пропускання помилкових подій у власній обробці на рівні коду.\n- **ordering** (low): Порушення хронологічного порядку обробки подій page.viewed у session-service через зміну структури події та перехід на нове поле. → Використовувати ключа впорядкування sessionId разом із полем sequence та гарантувати, що оновлення схеми не змінює маршрутизацію повідомлень у stream черзі.\n\n## Рішення\nAPPROVE, чернеток: 2, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "designer": 2,
+  "reliability_reviewer": 1,
+  "consumer_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "designer": 3129,
+  "reliability_reviewer": 1199,
+  "consumer_reviewer": 1034,
+  "architect": 2099
+ },
+ "seconds": 21.09
+}

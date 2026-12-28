@@ -1,0 +1,221 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Відвідувач надіслав форму зворотного зв'язку на сайті: ім'я, email і текст звернення. Потрібна подія для CRM і для підрахунку кількості звернень у реальному часі.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "feedback.submitted",
+   "producer": "website-frontend",
+   "consumers": [
+    "crm-service",
+    "analytics-realtime-service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час коли відбулася подія у форматі UTC",
+     "example": "2023-10-25T14:30:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події",
+     "example": "1"
+    },
+    {
+     "name": "feedbackId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор звернення",
+     "example": "f9e8d7c6-b5a4-3210-9fed-cba987654321"
+    },
+    {
+     "name": "visitorName",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Ім'я відвідувача, який надіслав форму",
+     "example": "Олександр Петренко"
+    },
+    {
+     "name": "visitorEmail",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Електронна пошта відвідувача",
+     "example": "alex.petrenko@example.com"
+    },
+    {
+     "name": "messageText",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Текст звернення відвідувача",
+     "example": "Добрий день, мене цікавить співпраця."
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Обрано тип stream, оскільки подія споживається кількома незалежними сервісами (CRM та аналітикою реального часу) і потребує можливості перечитування історії. Порядок обробки не має критичного значення для окремих звернень, тому ordering_key залишено порожнім. Термін зберігання 7 днів є достатнім для відновлення стану сервісів у разі аварії.",
+   "assumptions": [
+    "Ім'я та email відвідувача передаються у відкритому вигляді та вважаються персональними даними.",
+    "Сервіс аналітики може перечитувати історичні дані за останні 7 днів для перерахунку метрик.",
+    "Порядок надходження звернень не впливає на бізнес-логіку обробки CRM чи підрахунку кількості."
+   ]
+  },
+  "knowledge": "",
+  "searches": 0,
+  "request": "Відвідувач надіслав форму зворотного зв'язку на сайті: ім'я, email і текст звернення. Потрібна подія для CRM і для підрахунку кількості звернень у реальному часі.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "Телефонний номер відвідувача для CRM",
+    "Джерело трафіку або UTM-мітки для аналітики"
+   ],
+   "evolution": [
+    "Додавання поля visitorPhone (сумісна зміна)",
+    "Додавання об'єкта з UTM-мітками utmParams (сумісна зміна)",
+    "Зміна типу поля visitorEmail на структуру з перевіркою валідності (несумісна зміна)"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Поля visitorName, visitorEmail та messageText містять персональні дані у відкритому вигляді всередині стріму RabbitMQ",
+     "mitigation": "Застосувати шифрування на рівні полів у payload або маскування чутливих даних перед публікацією події feedback.submitted у website-frontend"
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ streams не підтримують DLX, некоректне повідомлення буде викликати нескінченний цикл ределіверіння в crm-service або analytics-realtime-service",
+     "mitigation": "Реалізувати локальну обробку помилок з відліком спроб (max retries) у споживачах та переміщенням невдалих повідомлень у локальну таблицю карантину (dead-letter table) у базі даних"
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Повторна доставка події feedback.submitted з RabbitMQ stream може призвести до створення дублікатів карток у CRM",
+     "mitigation": "Використовувати поле feedbackId як унікальний ключ ідепотентності (idempotency key) під час запису до бази даних у crm-service"
+    },
+    {
+     "category": "storage",
+     "severity": "low",
+     "description": "Зберігання персональних даних у RabbitMQ stream протягом 7 днів створює ризики порушення регламентів комплаєнсу, якщо надійде запит на видалення даних",
+     "mitigation": "Налаштувати скорочення терміну retention для стріму до мінімально необхідного або реалізувати процес токенізації персональних даних"
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події feedback.submitted\n\n- Публікує: website-frontend\n- Читають: crm-service; analytics-realtime-service\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nОбрано тип stream, оскільки подія споживається кількома незалежними сервісами (CRM та аналітикою реального часу) і потребує можливості перечитування історії. Порядок обробки не має критичного значення для окремих звернень, тому ordering_key залишено порожнім. Термін зберігання 7 днів є достатнім для відновлення стану сервісів у разі аварії.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час коли відбулася подія у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| feedbackId | uuid | так | ні | Унікальний ідентифікатор звернення |\n| visitorName | string | так | так | Ім'я відвідувача, який надіслав форму |\n| visitorEmail | string | так | так | Електронна пошта відвідувача |\n| messageText | string | так | так | Текст звернення відвідувача |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"feedbackId\": \"f9e8d7c6-b5a4-3210-9fed-cba987654321\",\n  \"visitorName\": \"Олександр Петренко\",\n  \"visitorEmail\": \"alex.petrenko@example.com\",\n  \"messageText\": \"Добрий день, мене цікавить співпраця.\"\n}\n```\n\n## Припущення\n- Ім'я та email відвідувача передаються у відкритому вигляді та вважаються персональними даними.\n- Сервіс аналітики може перечитувати історичні дані за останні 7 днів для перерахунку метрик.\n- Порядок надходження звернень не впливає на бізнес-логіку обробки CRM чи підрахунку кількості.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Телефонний номер відвідувача для CRM\n- Джерело трафіку або UTM-мітки для аналітики\n\nЕволюція схеми:\n- Додавання поля visitorPhone (сумісна зміна)\n- Додавання об'єкта з UTM-мітками utmParams (сумісна зміна)\n- Зміна типу поля visitorEmail на структуру з перевіркою валідності (несумісна зміна)\n\n## Ризики\n- **personal data** (high): Поля visitorName, visitorEmail та messageText містять персональні дані у відкритому вигляді всередині стріму RabbitMQ → Застосувати шифрування на рівні полів у payload або маскування чутливих даних перед публікацією події feedback.submitted у website-frontend\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують DLX, некоректне повідомлення буде викликати нескінченний цикл ределіверіння в crm-service або analytics-realtime-service → Реалізувати локальну обробку помилок з відліком спроб (max retries) у споживачах та переміщенням невдалих повідомлень у локальну таблицю карантину (dead-letter table) у базі даних\n- **duplicates** (medium): Повторна доставка події feedback.submitted з RabbitMQ stream може призвести до створення дублікатів карток у CRM → Використовувати поле feedbackId як унікальний ключ ідепотентності (idempotency key) під час запису до бази даних у crm-service\n- **storage** (low): Зберігання персональних даних у RabbitMQ stream протягом 7 днів створює ризики порушення регламентів комплаєнсу, якщо надійде запит на видалення даних → Налаштувати скорочення терміну retention для стріму до мінімально необхідного або реалізувати процес токенізації персональних даних\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 5.56,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"feedback.submitted\",\n  \"producer\": \"website-frontend\",\n  \"consumers\": [\n    \"crm-service\",\n    \"analytics-realtime-service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час коли відбулася подія у форматі UTC\",\n      \"example\": \"2023-10-25T14:30:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"feedbackId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор звернення\",\n      \"example\": \"f9e8d7c6-b5a4-3210-9fed-cba987654321\"\n    },\n    {\n      \"name\": \"visitorName\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Ім'я відвідувача, який надіслав форму\",\n      \"example\": \"Олександр Петренко\"\n    },\n    {\n      \"name\": \"visitorEmail\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Електронна пошта відвідувача\",\n      \"example\": \"alex.petrenko@example.com\"\n    },\n    {\n      \"name\": \"messageText\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Текст звернення відвідувача\",\n      \"example\": \"Добрий день, мене цікавить співпраця.\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Обрано тип stream, оскільки подія споживається кількома незалежними сервісами (CRM та аналітикою реального часу) і потребує можливості перечитування історії. Порядок обробки не має критичного значення для окремих звернень, тому ordering_key залишено порожнім. Термін зберігання 7 днів є достатнім для відновлення стану сервісів у разі аварії.\",\n  \"assumptions\": [\n    \"Ім'я та email відвідувача передаються у відкритому вигляді та вважаються персональними даними.\",\n    \"Сервіс аналітики може перечитувати історичні дані за останні 7 днів для перерахунку метрик.\",\n    \"Порядок надходження звернень не впливає на бізнес-логіку обробки CRM чи підрахунку кількості.\"\n  ]\n}"
+  },
+  {
+   "t": 5.57,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.85,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"Телефонний номер відвідувача для CRM\",\n    \"Джерело трафіку або UTM-мітки для аналітики\"\n  ],\n  \"evolution\": [\n    \"Додавання поля visitorPhone (сумісна зміна)\",\n    \"Додавання об'єкта з UTM-мітками utmParams (сумісна зміна)\",\n    \"Зміна типу поля visitorEmail на структуру з перевіркою валідності (несумісна зміна)\"\n  ]\n}"
+  },
+  {
+   "t": 11.15,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"personal data\",\n      \"severity\": \"high\",\n      \"description\": \"Поля visitorName, visitorEmail та messageText містять персональні дані у відкритому вигляді всередині стріму RabbitMQ\",\n      \"mitigation\": \"Застосувати шифрування на рівні полів у payload або маскування чутливих даних перед публікацією події feedback.submitted у website-frontend\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"high\",\n      \"description\": \"Оскільки RabbitMQ streams не підтримують DLX, некоректне повідомлення буде викликати нескінченний цикл ределіверіння в crm-service або analytics-realtime-service\",\n      \"mitigation\": \"Реалізувати локальну обробку помилок з відліком спроб (max retries) у споживачах та переміщенням невдалих повідомлень у локальну таблицю карантину (dead-letter table) у базі даних\"\n    },\n    {\n      \"category\": \"duplicates\",\n      \"severity\": \"medium\",\n      \"description\": \"Повторна доставка події feedback.submitted з RabbitMQ stream може призвести до створення дублікатів карток у CRM\",\n      \"mitigation\": \"Використовувати поле feedbackId як унікальний ключ ідепотентності (idempotency key) під час запису до бази даних у crm-service\"\n    },\n    {\n      \"category\": \"storage\",\n      \"severity\": \"low\",\n      \"description\": \"Зберігання персональних даних у RabbitMQ stream протягом 7 днів створює ризики порушення регламентів комплаєнсу, якщо надійде запит на видалення даних\",\n      \"mitigation\": \"Налаштувати скорочення терміну retention для стріму до мінімально необхідного або реалізувати процес токенізації персональних даних\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 11.16,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 14.85,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 14.85,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 14.86,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події feedback.submitted\n\n- Публікує: website-frontend\n- Читають: crm-service; analytics-realtime-service\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nОбрано тип stream, оскільки подія споживається кількома незалежними сервісами (CRM та аналітикою реального часу) і потребує можливості перечитування історії. Порядок обробки не має критичного значення для окремих звернень, тому ordering_key залишено порожнім. Термін зберігання 7 днів є достатнім для відновлення стану сервісів у разі аварії.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час коли відбулася подія у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| feedbackId | uuid | так | ні | Унікальний ідентифікатор звернення |\n| visitorName | string | так | так | Ім'я відвідувача, який надіслав форму |\n| visitorEmail | string | так | так | Електронна пошта відвідувача |\n| messageText | string | так | так | Текст звернення відвідувача |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"feedbackId\": \"f9e8d7c6-b5a4-3210-9fed-cba987654321\",\n  \"visitorName\": \"Олександр Петренко\",\n  \"visitorEmail\": \"alex.petrenko@example.com\",\n  \"messageText\": \"Добрий день, мене цікавить співпраця.\"\n}\n```\n\n## Припущення\n- Ім'я та email відвідувача передаються у відкритому вигляді та вважаються персональними даними.\n- Сервіс аналітики може перечитувати історичні дані за останні 7 днів для перерахунку метрик.\n- Порядок надходження звернень не впливає на бізнес-логіку обробки CRM чи підрахунку кількості.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- Телефонний номер відвідувача для CRM\n- Джерело трафіку або UTM-мітки для аналітики\n\nЕволюція схеми:\n- Додавання поля visitorPhone (сумісна зміна)\n- Додавання об'єкта з UTM-мітками utmParams (сумісна зміна)\n- Зміна типу поля visitorEmail на структуру з перевіркою валідності (несумісна зміна)\n\n## Ризики\n- **personal data** (high): Поля visitorName, visitorEmail та messageText містять персональні дані у відкритому вигляді всередині стріму RabbitMQ → Застосувати шифрування на рівні полів у payload або маскування чутливих даних перед публікацією події feedback.submitted у website-frontend\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують DLX, некоректне повідомлення буде викликати нескінченний цикл ределіверіння в crm-service або analytics-realtime-service → Реалізувати локальну обробку помилок з відліком спроб (max retries) у споживачах та переміщенням невдалих повідомлень у локальну таблицю карантину (dead-letter table) у базі даних\n- **duplicates** (medium): Повторна доставка події feedback.submitted з RabbitMQ stream може призвести до створення дублікатів карток у CRM → Використовувати поле feedbackId як унікальний ключ ідепотентності (idempotency key) під час запису до бази даних у crm-service\n- **storage** (low): Зберігання персональних даних у RabbitMQ stream протягом 7 днів створює ризики порушення регламентів комплаєнсу, якщо надійде запит на видалення даних → Налаштувати скорочення терміну retention для стріму до мінімально необхідного або реалізувати процес токенізації персональних даних\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "designer": 1286,
+  "consumer_reviewer": 965,
+  "reliability_reviewer": 1292,
+  "architect": 2085
+ },
+ "seconds": 14.86
+}

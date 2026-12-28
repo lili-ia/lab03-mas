@@ -1,0 +1,19 @@
+id,system,repeat,model,agents,drafts,llm_calls,tokens,seconds
+C1,graph,1,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,1,4,6375,6.12
+C1,graph,2,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,2,8,13044,29.92
+C1,graph,3,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,2,8,14039,98.36
+C1,coordinator,1,gemini-3.5-flash-lite,consumer_expert design_expert reliability_expert,,5,6327,22.99
+C1,coordinator,2,gemini-3.5-flash-lite,consumer_expert design_expert reliability_expert,,7,9267,45.31
+C1,coordinator,3,gemini-3.5-flash-lite,consumer_expert design_expert reliability_expert,,5,5278,25.39
+C2,graph,1,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,1,4,5815,13.31
+C2,graph,2,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,3,9,15105,123.5
+C2,graph,3,gemini-3.5-flash-lite,architect consumer_reviewer designer reliability_reviewer,1,4,6119,140.9
+C2,coordinator,1,gemini-3.5-flash-lite,reliability_expert,,3,2643,22.82
+C2,coordinator,2,gemini-3.5-flash-lite,reliability_expert,,3,3164,11.38
+C2,coordinator,3,gemini-3.5-flash-lite,reliability_expert,,3,2955,12.99
+C3,graph,1,gemini-3.1-flash-lite,architect consumer_reviewer designer reliability_reviewer,3,9,15055,27.14
+C3,graph,2,gemini-3.1-flash-lite,architect consumer_reviewer designer reliability_reviewer,3,9,16453,59.62
+C3,graph,3,gemini-3.1-flash-lite,architect consumer_reviewer designer reliability_reviewer,1,4,5867,110.77
+C3,coordinator,1,gemini-3.1-flash-lite,consumer_expert reliability_expert,,4,3833,5.05
+C3,coordinator,2,gemini-3.1-flash-lite,consumer_expert,,3,2414,4.3
+C3,coordinator,3,gemini-3.1-flash-lite,consumer_expert reliability_expert,,4,4115,105.82

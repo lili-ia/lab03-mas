@@ -1,0 +1,142 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Система аналітики виявила аномалію: кількість помилок за вікно в одну хвилину перевищила поріг. Подію публікує сервіс потокової обробки. Читають сервіс сповіщень чергових інженерів і вебдашборд, який показує сповіщення за останні 30 днів. Кілька подій на годину.",
+ "state": {
+  "solo": {
+   "contract": {
+    "event_name": "error.anomaly.detected",
+    "producer": "analytics-stream-service",
+    "consumers": [
+     "pager-notification-service",
+     "web-dashboard-service"
+    ],
+    "fields": [
+     {
+      "name": "eventId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор події.",
+      "example": "123e4567-e89b-12d3-a456-426614174000"
+     },
+     {
+      "name": "occurredAt",
+      "type": "date-time",
+      "required": true,
+      "personal_data": false,
+      "description": "Час виникнення аномалії в форматі UTC.",
+      "example": "2023-10-25T14:30:00Z"
+     },
+     {
+      "name": "schemaVersion",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Версія схеми контракту даних.",
+      "example": "1"
+     },
+     {
+      "name": "serviceName",
+      "type": "string",
+      "required": true,
+      "personal_data": false,
+      "description": "Назва сервісу, де виявлено аномалію помилок.",
+      "example": "payment-processor"
+     },
+     {
+      "name": "errorCount",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Кількість помилок за хв.",
+      "example": "150"
+     },
+     {
+      "name": "threshold",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Порогове значення для спрацьовування аномалії.",
+      "example": "50"
+     },
+     {
+      "name": "environment",
+      "type": "string",
+      "required": true,
+      "personal_data": false,
+      "description": "Середовище, де зафіксовано аномалію.",
+      "example": "production"
+     },
+     {
+      "name": "clientKey",
+      "type": "string",
+      "required": false,
+      "personal_data": false,
+      "description": "Опаковий ідентифікатор клієнта або сегмента, якщо аномалія локалізована.",
+      "example": "tenant_998877"
+     },
+     {
+      "name": "sequence",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Послідовний номер аномалії для даного сервісу.",
+      "example": "12"
+     }
+    ],
+    "queue_type": "stream",
+    "ordering_key": "serviceName",
+    "retention": "30D",
+    "dead_letter_exchange": "",
+    "rationale": "Обрано тип черги stream для підтримки кількох незалежних споживачів та повторного читання історії за 30 днів. Поле serviceName використовується як ключ впорядкування для збереження послідовності подій по кожному сервісу. Термін зберігання 30D повністю покриває потреби вебдашборду.",
+    "assumptions": [
+     "Обсяг подій становить кілька штук на годину, що не потребує супер-стрімів чи партиціювання.",
+     "Повідомлення не містять персональних даних, оскільки використовується опаковий ключ клієнта замість персональних даних."
+    ]
+   },
+   "consumer_review": {
+    "usability": 4,
+    "missing_data": [
+     "Контекст останніх логів або посилання на графах для швидкого дебагу дежурним інженером"
+    ],
+    "evolution": [
+     "Додавання нових необов'язкових полів метаданих є сумісною зміною.",
+     "Зміна типу поля errorCount з integer на number є несумісною зміною."
+    ]
+   },
+   "reliability_review": {
+    "risks": [
+     {
+      "category": "storage",
+      "severity": "medium",
+      "description": "Зберігання подій протягом 30 днів може призвести до надмірного зайняття дискового простору в RabbitMQ при несподіваному зростанні кількості аномалій.",
+      "mitigation": "Встановити моніторинг використання дискового простору та обмежити максимальний розмір чанку стріму."
+     },
+     {
+      "category": "duplicates",
+      "severity": "low",
+      "description": "Сервіс сповіщень може отримати дублікати подій у разі перезапуску споживача без збереження останнього зсуву.",
+      "mitigation": "Реалізувати ідемпотентність обробки сповіщень на основі унікального поля eventId."
+     }
+    ]
+   }
+  }
+ },
+ "trace": [
+  {
+   "t": 4.32,
+   "author": "solo",
+   "node": "solo@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"contract\": {\n    \"event_name\": \"error.anomaly.detected\",\n    \"producer\": \"analytics-stream-service\",\n    \"consumers\": [\n      \"pager-notification-service\",\n      \"web-dashboard-service\"\n    ],\n    \"fields\": [\n      {\n        \"name\": \"eventId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор події.\",\n        \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n      },\n      {\n        \"name\": \"occurredAt\",\n        \"type\": \"date-time\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Час виникнення аномалії в форматі UTC.\",\n        \"example\": \"2023-10-25T14:30:00Z\"\n      },\n      {\n        \"name\": \"schemaVersion\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Версія схеми контракту даних.\",\n        \"example\": \"1\"\n      },\n      {\n        \"name\": \"serviceName\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Назва сервісу, де виявлено аномалію помилок.\",\n        \"example\": \"payment-processor\"\n      },\n      {\n        \"name\": \"errorCount\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Кількість помилок за хв.\",\n        \"example\": \"150\"\n      },\n      {\n        \"name\": \"threshold\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Порогове значення для спрацьовування аномалії.\",\n        \"example\": \"50\"\n      },\n      {\n        \"name\": \"environment\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Середовище, де зафіксовано аномалію.\",\n        \"example\": \"production\"\n      },\n      {\n        \"name\": \"clientKey\",\n        \"type\": \"string\",\n        \"required\": false,\n        \"personal_data\": false,\n        \"description\": \"Опаковий ідентифікатор клієнта або сегмента, якщо аномалія локалізована.\",\n        \"example\": \"tenant_998877\"\n      },\n      {\n        \"name\": \"sequence\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Послідовний номер аномалії для даного сервісу.\",\n        \"example\": \"12\"\n      }\n    ],\n    \"queue_type\": \"stream\",\n    \"ordering_key\": \"serviceName\",\n    \"retention\": \"30D\",\n    \"dead_letter_exchange\": \"\",\n    \"rationale\": \"Обрано тип черги stream для підтримки кількох незалежних споживачів та повторного читання історії за 30 днів. Поле serviceName використовується як ключ впорядкування для збереження послідовності подій по кожному сервісу. Термін зберігання 30D повністю покриває потреби вебдашборду.\",\n    \"assumptions\": [\n      \"Обсяг подій становить кілька штук на годину, що не потребує супер-стрімів чи партиціювання.\",\n      \"Повідомлення не містять персональних даних, оскільки використовується опаковий ключ клієнта замість персональних даних.\"\n    ]\n  },\n  \"consumer_review\": {\n    \"usability\": 4,\n    \"missing_data\": [\n      \"Контекст останніх логів або посилання на графах для швидкого дебагу дежурним інженером\"\n    ],\n    \"evolution\": [\n      \"Додавання нових необов'язкових полів метаданих є сумісною зміною.\",\n      \"Зміна типу поля errorCount з integer на number є несумісною зміною.\"\n    ]\n  },\n  \"reliability_review\": {\n    \"risks\": [\n      {\n        \"category\": \"storage\",\n        \"severity\": \"medium\",\n        \"description\": \"Зберігання подій протягом 30 днів може призвести до надмірного зайняття дискового простору в RabbitMQ при несподіваному зростанні кількості аномалій.\",\n        \"mitigation\": \"Встановити моніторинг використання дискового простору та обмежити максимальний розмір чанку стріму.\"\n      },\n      {\n        \"category\": \"duplicates\",\n        \"severity\": \"low\",\n        \"description\": \"Сервіс сповіщень може отримати дублікати подій у разі перезапуску споживача без збереження останнього зсуву.\",\n        \"mitigation\": \"Реалізувати ідемпотентність обробки сповіщень на основі унікального поля eventId.\"\n      }\n    ]\n  }\n}"
+  }
+ ],
+ "llm_calls": {
+  "solo": 1
+ },
+ "tokens": {
+  "solo": 1751
+ },
+ "seconds": 4.32
+}

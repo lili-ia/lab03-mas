@@ -1,0 +1,224 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "payment.completed",
+   "producer": "payment-service",
+   "consumers": [
+    "receipt-service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Дата та час виникнення події у форматі UTC",
+     "example": "2023-10-25T14:30:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події",
+     "example": "1"
+    },
+    {
+     "name": "paymentId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор транзакції платежу",
+     "example": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+    },
+    {
+     "name": "orderId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор оплаченого замовлення",
+     "example": "a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11"
+    },
+    {
+     "name": "amount",
+     "type": "number",
+     "required": true,
+     "personal_data": false,
+     "description": "Сума успішного платежу",
+     "example": "1500.50"
+    },
+    {
+     "name": "currency",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Валюта платежу у форматі ISO 4217",
+     "example": "UAH"
+    },
+    {
+     "name": "customerEmail",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Електронна пошта покупця для відправки чека",
+     "example": "customer@example.com"
+    }
+   ],
+   "queue_type": "quorum",
+   "ordering_key": "",
+   "retention": "",
+   "dead_letter_exchange": "dlx.payment.completed",
+   "rationale": "Обрано quorum чергу, оскільки подію повинен надійно обробити рівно один сервіс надсилання чеків без втрати даних, із можливістю маршрутизації невдалих повідомлень у DLX. Порядок подій не має значення, а історію перечитувати не потрібно, тому стріми не використовуються.",
+   "assumptions": [
+    "Навантаження становить до 20 подій за секунду",
+    "Сервіс надсилання чеків є єдиним споживачем цієї події",
+    "Валюта платежу передається у стандартному трилітерному форматі"
+   ]
+  },
+  "knowledge": "",
+  "searches": 0,
+  "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 5,
+   "missing_data": [],
+   "evolution": [
+    "Додавання нових необов'язкових полів (наприклад, статусу платежу або методу оплати) із сумісною зміною версії схеми (compatible)",
+    "Зміна формату або додавання деталізації для суми платежу, наприклад перенесення на суб-об'єкт, що є несумісною зміною (breaking)"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "loss",
+     "severity": "high",
+     "description": "Ризик втрати події payment.completed при збої сервісу receipts-service, якщо повідомлення не підтверджено або не спрацює механізм dead letter exchange.",
+     "mitigation": "Використовувати підтвердження вручну (manual acknowledgments) у receipts-service та налаштувати TTL для мертвих повідомлень у DLX."
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Повторна відправка чека покупцю через дублювання події payment.completed мережею або повторну доставку RabbitMQ.",
+     "mitigation": "Зробити обробку в receipts-service ідемпотентною за допомогою збереження paymentId у БД."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Некоректні дані в полях події payment.completed можуть спричинити нескінченний цикл невдалих спроб обробки в receipts-service.",
+     "mitigation": "Обмежити кількість повторів (delivery-limit) у quorum черзі з наступною маршрутизацією у dead_letter_exchange."
+    },
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Поле customerEmail містить персональні дані, які логуються в системі або зберігаються без шифрування.",
+     "mitigation": "Заборонити логування поля customerEmail у receipts-service та забезпечити зберігання в БД у зашифрованому вигляді."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події payment.completed\n\n- Публікує: payment-service\n- Читають: receipt-service\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.payment.completed\n\nОбрано quorum чергу, оскільки подію повинен надійно обробити рівно один сервіс надсилання чеків без втрати даних, із можливістю маршрутизації невдалих повідомлень у DLX. Порядок подій не має значення, а історію перечитувати не потрібно, тому стріми не використовуються.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Дата та час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| paymentId | uuid | так | ні | Унікальний ідентифікатор транзакції платежу |\n| orderId | uuid | так | ні | Унікальний ідентифікатор оплаченого замовлення |\n| amount | number | так | ні | Сума успішного платежу |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для відправки чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"paymentId\": \"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\",\n  \"orderId\": \"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\",\n  \"amount\": 1500.5,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження становить до 20 подій за секунду\n- Сервіс надсилання чеків є єдиним споживачем цієї події\n- Валюта платежу передається у стандартному трилітерному форматі\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання нових необов'язкових полів (наприклад, статусу платежу або методу оплати) із сумісною зміною версії схеми (compatible)\n- Зміна формату або додавання деталізації для суми платежу, наприклад перенесення на суб-об'єкт, що є несумісною зміною (breaking)\n\n## Ризики\n- **loss** (high): Ризик втрати події payment.completed при збої сервісу receipts-service, якщо повідомлення не підтверджено або не спрацює механізм dead letter exchange. → Використовувати підтвердження вручну (manual acknowledgments) у receipts-service та налаштувати TTL для мертвих повідомлень у DLX.\n- **duplicates** (medium): Повторна відправка чека покупцю через дублювання події payment.completed мережею або повторну доставку RabbitMQ. → Зробити обробку в receipts-service ідемпотентною за допомогою збереження paymentId у БД.\n- **poison messages** (high): Некоректні дані в полях події payment.completed можуть спричинити нескінченний цикл невдалих спроб обробки в receipts-service. → Обмежити кількість повторів (delivery-limit) у quorum черзі з наступною маршрутизацією у dead_letter_exchange.\n- **personal data** (high): Поле customerEmail містить персональні дані, які логуються в системі або зберігаються без шифрування. → Заборонити логування поля customerEmail у receipts-service та забезпечити зберігання в БД у зашифрованому вигляді.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 6.88,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"payment.completed\",\n  \"producer\": \"payment-service\",\n  \"consumers\": [\n    \"receipt-service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Дата та час виникнення події у форматі UTC\",\n      \"example\": \"2023-10-25T14:30:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"paymentId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор транзакції платежу\",\n      \"example\": \"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\"\n    },\n    {\n      \"name\": \"orderId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор оплаченого замовлення\",\n      \"example\": \"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\"\n    },\n    {\n      \"name\": \"amount\",\n      \"type\": \"number\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Сума успішного платежу\",\n      \"example\": \"1500.50\"\n    },\n    {\n      \"name\": \"currency\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Валюта платежу у форматі ISO 4217\",\n      \"example\": \"UAH\"\n    },\n    {\n      \"name\": \"customerEmail\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Електронна пошта покупця для відправки чека\",\n      \"example\": \"customer@example.com\"\n    }\n  ],\n  \"queue_type\": \"quorum\",\n  \"ordering_key\": \"\",\n  \"retention\": \"\",\n  \"dead_letter_exchange\": \"dlx.payment.completed\",\n  \"rationale\": \"Обрано quorum чергу, оскільки подію повинен надійно обробити рівно один сервіс надсилання чеків без втрати даних, із можливістю маршрутизації невдалих повідомлень у DLX. Порядок подій не має значення, а історію перечитувати не потрібно, тому стріми не використовуються.\",\n  \"assumptions\": [\n    \"Навантаження становить до 20 подій за секунду\",\n    \"Сервіс надсилання чеків є єдиним споживачем цієї події\",\n    \"Валюта платежу передається у стандартному трилітерному форматі\"\n  ]\n}"
+  },
+  {
+   "t": 6.89,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.94,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 5,\n  \"missing_data\": [],\n  \"evolution\": [\n    \"Додавання нових необов'язкових полів (наприклад, статусу платежу або методу оплати) із сумісною зміною версії схеми (compatible)\",\n    \"Зміна формату або додавання деталізації для суми платежу, наприклад перенесення на суб-об'єкт, що є несумісною зміною (breaking)\"\n  ]\n}"
+  },
+  {
+   "t": 21.88,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"loss\", \"severity\": \"high\", \"description\": \"Ризик втрати події payment.completed при збої сервісу receipts-service, якщо повідомлення не підтверджено або не спрацює механізм dead letter exchange.\", \"mitigation\": \"Використовувати підтвердження вручну (manual acknowledgments) у receipts-service та налаштувати TTL для мертвих повідомлень у DLX.\"}, {\"category\": \"duplicates\", \"severity\": \"medium\", \"description\": \"Повторна відправка чека покупцю через дублювання події payment.completed мережею або повторну доставку RabbitMQ.\", \"mitigation\": \"Зробити обробку в receipts-service ідемпотентною за допомогою збереження paymentId у БД.\"}, {\"category\": \"poison messages\", \"severity\": \"high\", \"description\": \"Некоректні дані в полях події payment.completed можуть спричинити нескінченний цикл невдалих спроб обробки в receipts-service.\", \"mitigation\": \"Обмежити кількість повторів (delivery-limit) у quorum черзі з наступною маршрутизацією у dead_letter_exchange.\"}, {\"category\": \"personal data\", \"severity\": \"high\", \"description\": \"Поле customerEmail містить персональні дані, які логуються в системі або зберігаються без шифрування.\", \"mitigation\": \"Заборонити логування поля customerEmail у receipts-service та забезпечити зберігання в БД у зашифрованому вигляді.\"}]}"
+  },
+  {
+   "t": 21.88,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 25.59,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"decision\": \"APPROVE\", \"comments\": []}"
+  },
+  {
+   "t": 25.59,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 25.59,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події payment.completed\n\n- Публікує: payment-service\n- Читають: receipt-service\n- Черга RabbitMQ: quorum\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): немає\n- Dead letter exchange: dlx.payment.completed\n\nОбрано quorum чергу, оскільки подію повинен надійно обробити рівно один сервіс надсилання чеків без втрати даних, із можливістю маршрутизації невдалих повідомлень у DLX. Порядок подій не має значення, а історію перечитувати не потрібно, тому стріми не використовуються.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Дата та час виникнення події у форматі UTC |\n| schemaVersion | integer | так | ні | Версія схеми даних події |\n| paymentId | uuid | так | ні | Унікальний ідентифікатор транзакції платежу |\n| orderId | uuid | так | ні | Унікальний ідентифікатор оплаченого замовлення |\n| amount | number | так | ні | Сума успішного платежу |\n| currency | string | так | ні | Валюта платежу у форматі ISO 4217 |\n| customerEmail | string | так | так | Електронна пошта покупця для відправки чека |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-25T14:30:00Z\",\n  \"schemaVersion\": 1,\n  \"paymentId\": \"9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d\",\n  \"orderId\": \"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11\",\n  \"amount\": 1500.5,\n  \"currency\": \"UAH\",\n  \"customerEmail\": \"customer@example.com\"\n}\n```\n\n## Припущення\n- Навантаження становить до 20 подій за секунду\n- Сервіс надсилання чеків є єдиним споживачем цієї події\n- Валюта платежу передається у стандартному трилітерному форматі\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання нових необов'язкових полів (наприклад, статусу платежу або методу оплати) із сумісною зміною версії схеми (compatible)\n- Зміна формату або додавання деталізації для суми платежу, наприклад перенесення на суб-об'єкт, що є несумісною зміною (breaking)\n\n## Ризики\n- **loss** (high): Ризик втрати події payment.completed при збої сервісу receipts-service, якщо повідомлення не підтверджено або не спрацює механізм dead letter exchange. → Використовувати підтвердження вручну (manual acknowledgments) у receipts-service та налаштувати TTL для мертвих повідомлень у DLX.\n- **duplicates** (medium): Повторна відправка чека покупцю через дублювання події payment.completed мережею або повторну доставку RabbitMQ. → Зробити обробку в receipts-service ідемпотентною за допомогою збереження paymentId у БД.\n- **poison messages** (high): Некоректні дані в полях події payment.completed можуть спричинити нескінченний цикл невдалих спроб обробки в receipts-service. → Обмежити кількість повторів (delivery-limit) у quorum черзі з наступною маршрутизацією у dead_letter_exchange.\n- **personal data** (high): Поле customerEmail містить персональні дані, які логуються в системі або зберігаються без шифрування. → Заборонити логування поля customerEmail у receipts-service та забезпечити зберігання в БД у зашифрованому вигляді.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "designer": 1398,
+  "consumer_reviewer": 1008,
+  "reliability_reviewer": 1237,
+  "architect": 2020
+ },
+ "seconds": 25.59
+}

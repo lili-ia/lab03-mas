@@ -1,0 +1,144 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Покупець оплатив замовлення. Подію публікує сервіс платежів, її один раз обробляє сервіс надсилання чеків, який відправляє чек покупцеві на пошту. До 20 подій/с, втрачати події не можна, порядок неважливий, історію перечитувати не треба.",
+ "state": {
+  "solo": {
+   "contract": {
+    "event_name": "payment.succeeded",
+    "producer": "payment-service",
+    "consumers": [
+     "receipt-service"
+    ],
+    "fields": [
+     {
+      "name": "eventId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор події для дедуплікації.",
+      "example": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+     },
+     {
+      "name": "occurredAt",
+      "type": "date-time",
+      "required": true,
+      "personal_data": false,
+      "description": "Час, коли сталася подія в форматі UTC.",
+      "example": "2023-10-27T10:00:00Z"
+     },
+     {
+      "name": "schemaVersion",
+      "type": "integer",
+      "required": true,
+      "personal_data": false,
+      "description": "Версія схеми контракту даних.",
+      "example": "1"
+     },
+     {
+      "name": "paymentId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор транзакції платежу.",
+      "example": "f9e8d7c6-b5a4-3928-1100-223344556677"
+     },
+     {
+      "name": "orderId",
+      "type": "uuid",
+      "required": true,
+      "personal_data": false,
+      "description": "Унікальний ідентифікатор замовлення.",
+      "example": "11223344-5566-7788-9900-aabbccddeeff"
+     },
+     {
+      "name": "amount",
+      "type": "number",
+      "required": true,
+      "personal_data": false,
+      "description": "Сума успішного платежу.",
+      "example": "1500.50"
+     },
+     {
+      "name": "currency",
+      "type": "string",
+      "required": true,
+      "personal_data": false,
+      "description": "Валюта платежу у форматі ISO 4217.",
+      "example": "UAH"
+     },
+     {
+      "name": "customerEmail",
+      "type": "string",
+      "required": true,
+      "personal_data": true,
+      "description": "Електронна пошта покупця для надсилання чека.",
+      "example": "buyer@example.com"
+     }
+    ],
+    "queue_type": "quorum",
+    "ordering_key": "",
+    "retention": "",
+    "dead_letter_exchange": "payment.succeeded.dlx",
+    "rationale": "Оскільки подію потрібно обробити рівно один раз і гарантувати відсутність втрат при навантаженні до 20 подій на секунду, обрано quorum чергу з підтримкою dead letter exchange. Порядок подій не має значення, тому ключа впорядкування немає, а історія не зберігається за відсутності потреби її повторного читання.",
+    "assumptions": [
+     "Навантаження не перевищує 20 повідомлень на секунду, що є оптимальним для quorum черг RabbitMQ.",
+     "Сервіс надсилання чеків має прямий доступ до адреси електронної пошти покупця через передачу її в полі події.",
+     "Мережеві збої або тимчасова недоступність поштового сервісу вирішуються повторними спробами на рівні споживача з подальшим перенаправленням у DLX."
+    ]
+   },
+   "consumer_review": {
+    "usability": 5,
+    "missing_data": [],
+    "evolution": [
+     "Додавання не обов'язкового поля customerName у майбутньому є сумісною зміною, оскільки старі споживачі ігноруватимуть нові поля.",
+     "Зміна типу поля amount з number на string є несумісною зміною, оскільки порушить логіку парсингу у споживача."
+    ]
+   },
+   "reliability_review": {
+    "risks": [
+     {
+      "category": "loss",
+      "severity": "high",
+      "description": "Втрата події через збій брокера повідомлень до її підтвердження споживачем.",
+      "mitigation": "Використання quorum черг у RabbitMQ з реплікацією на кілька вузлів та вимогою ручного підтвердження (acknowledgement)."
+     },
+     {
+      "category": "duplicates",
+      "severity": "medium",
+      "description": "Повторна доставка події через мережевий таймаут під час підтвердження.",
+      "mitigation": "Реалізація ідемпотентності в сервісі чеків на основі унікального ідентифікатора платежу paymentId."
+     },
+     {
+      "category": "poison messages",
+      "severity": "high",
+      "description": "Нескінченні спроби обробити пошкоджене повідомлення, яке викликає падіння сервісу чеків.",
+      "mitigation": "Налаштування обмеження кількості повторних спроб (x-delivery-limit) та використання dead letter exchange."
+     },
+     {
+      "category": "personal data",
+      "severity": "medium",
+      "description": "Зберігання та передача персональних даних (email) у відкритому вигляді в черзі.",
+      "mitigation": "Обмеження доступу до RabbitMQ та налаштування шифрування на рівні транспорту (TLS) і дисків кластера."
+     }
+    ]
+   }
+  }
+ },
+ "trace": [
+  {
+   "t": 3.84,
+   "author": "solo",
+   "node": "solo@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"contract\": {\n    \"event_name\": \"payment.succeeded\",\n    \"producer\": \"payment-service\",\n    \"consumers\": [\n      \"receipt-service\"\n    ],\n    \"fields\": [\n      {\n        \"name\": \"eventId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор події для дедуплікації.\",\n        \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\"\n      },\n      {\n        \"name\": \"occurredAt\",\n        \"type\": \"date-time\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Час, коли сталася подія в форматі UTC.\",\n        \"example\": \"2023-10-27T10:00:00Z\"\n      },\n      {\n        \"name\": \"schemaVersion\",\n        \"type\": \"integer\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Версія схеми контракту даних.\",\n        \"example\": \"1\"\n      },\n      {\n        \"name\": \"paymentId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор транзакції платежу.\",\n        \"example\": \"f9e8d7c6-b5a4-3928-1100-223344556677\"\n      },\n      {\n        \"name\": \"orderId\",\n        \"type\": \"uuid\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Унікальний ідентифікатор замовлення.\",\n        \"example\": \"11223344-5566-7788-9900-aabbccddeeff\"\n      },\n      {\n        \"name\": \"amount\",\n        \"type\": \"number\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Сума успішного платежу.\",\n        \"example\": \"1500.50\"\n      },\n      {\n        \"name\": \"currency\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": false,\n        \"description\": \"Валюта платежу у форматі ISO 4217.\",\n        \"example\": \"UAH\"\n      },\n      {\n        \"name\": \"customerEmail\",\n        \"type\": \"string\",\n        \"required\": true,\n        \"personal_data\": true,\n        \"description\": \"Електронна пошта покупця для надсилання чека.\",\n        \"example\": \"buyer@example.com\"\n      }\n    ],\n    \"queue_type\": \"quorum\",\n    \"ordering_key\": \"\",\n    \"retention\": \"\",\n    \"dead_letter_exchange\": \"payment.succeeded.dlx\",\n    \"rationale\": \"Оскільки подію потрібно обробити рівно один раз і гарантувати відсутність втрат при навантаженні до 20 подій на секунду, обрано quorum чергу з підтримкою dead letter exchange. Порядок подій не має значення, тому ключа впорядкування немає, а історія не зберігається за відсутності потреби її повторного читання.\",\n    \"assumptions\": [\n      \"Навантаження не перевищує 20 повідомлень на секунду, що є оптимальним для quorum черг RabbitMQ.\",\n      \"Сервіс надсилання чеків має прямий доступ до адреси електронної пошти покупця через передачу її в полі події.\",\n      \"Мережеві збої або тимчасова недоступність поштового сервісу вирішуються повторними спробами на рівні споживача з подальшим перенаправленням у DLX.\"\n    ]\n  },\n  \"consumer_review\": {\n    \"usability\": 5,\n    \"missing_data\": [],\n    \"evolution\": [\n      \"Додавання не обов'язкового поля customerName у майбутньому є сумісною зміною, оскільки старі споживачі ігноруватимуть нові поля.\",\n      \"Зміна типу поля amount з number на string є несумісною зміною, оскільки порушить логіку парсингу у споживача.\"\n    ]\n  },\n  \"reliability_review\": {\n    \"risks\": [\n      {\n        \"category\": \"loss\",\n        \"severity\": \"high\",\n        \"description\": \"Втрата події через збій брокера повідомлень до її підтвердження споживачем.\",\n        \"mitigation\": \"Використання quorum черг у RabbitMQ з реплікацією на кілька вузлів та вимогою ручного підтвердження (acknowledgement).\"\n      },\n      {\n        \"category\": \"duplicates\",\n        \"severity\": \"medium\",\n        \"description\": \"Повторна доставка події через мережевий таймаут під час підтвердження.\",\n        \"mitigation\": \"Реалізація ідемпотентності в сервісі чеків на основі унікального ідентифікатора платежу paymentId.\"\n      },\n      {\n        \"category\": \"poison messages\",\n        \"severity\": \"high\",\n        \"description\": \"Нескінченні спроби обробити пошкоджене повідомлення, яке викликає падіння сервісу чеків.\",\n        \"mitigation\": \"Налаштування обмеження кількості повторних спроб (x-delivery-limit) та використання dead letter exchange.\"\n      },\n      {\n        \"category\": \"personal data\",\n        \"severity\": \"medium\",\n        \"description\": \"Зберігання та передача персональних даних (email) у відкритому вигляді в черзі.\",\n        \"mitigation\": \"Обмеження доступу до RabbitMQ та налаштування шифрування на рівні транспорту (TLS) і дисків кластера.\"\n      }\n    ]\n  }\n}"
+  }
+ ],
+ "llm_calls": {
+  "solo": 1
+ },
+ "tokens": {
+  "solo": 1913
+ },
+ "seconds": 3.84
+}

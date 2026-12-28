@@ -1,0 +1,16 @@
+id,system,format_issues,fields,personal_fields,queue_type,usability,missing_data,risks,risk_categories,drafts,stop_reason,llm_calls,tokens,seconds
+R1,team,0,9,1,super-stream,5,0,3,3,3,approved,12,20177,90.44
+R1,solo,0,8,1,super-stream,4,1,3,3,1,single_call,1,1684,10.0
+R1,team_kb,0,10,2,stream,5,0,4,4,1,approved,6,9150,53.27
+R2,team,0,8,1,quorum,5,0,4,4,1,approved,4,5663,25.59
+R2,solo,0,8,1,quorum,5,0,4,4,1,single_call,1,1913,3.84
+R2,team_kb,0,8,1,quorum,5,0,4,4,1,approved,6,7530,34.47
+R3,team,0,7,0,super-stream,5,0,4,4,1,approved,4,5880,50.54
+R3,solo,0,7,0,super-stream,4,1,3,3,1,single_call,1,1771,23.85
+R3,team_kb,0,9,0,stream,5,0,3,3,1,approved,6,9527,28.38
+R4,team,0,8,0,stream,4,1,2,2,1,approved,4,4942,54.91
+R4,solo,0,9,0,stream,4,1,2,2,1,single_call,1,1751,4.32
+R4,team_kb,0,10,0,stream,4,1,3,3,1,approved,6,9231,85.83
+R5,team,0,7,3,stream,4,2,4,4,1,approved,4,5628,14.86
+R5,solo,0,8,3,quorum,4,2,3,3,1,single_call,1,1771,4.92
+R5,team_kb,0,10,4,quorum,4,1,4,4,3,approved,14,26132,187.46

@@ -1,0 +1,258 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "page.viewed",
+   "producer": "collector-api",
+   "consumers": [
+    "session-service (стежить за активністю користувачів)",
+    "analytics-dashboard (рахує метрики відвідуваності)"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час виникнення події у форматі UTC.",
+     "example": "2023-10-25T12:34:56Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події.",
+     "example": "1"
+    },
+    {
+     "name": "userId",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Анонімізований ідентифікатор користувача.",
+     "example": "usr_987654321"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер події в межах користувача.",
+     "example": "42"
+    },
+    {
+     "name": "url",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Адреса переглянутої сторінки.",
+     "example": "https://example.com/products"
+    },
+    {
+     "name": "referrerUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Сторінка, з якої перейшов користувач.",
+     "example": "https://google.com"
+    },
+    {
+     "name": "userAgent",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Інформація про браузер та пристрій.",
+     "example": "Mozilla/5.0..."
+    },
+    {
+     "name": "loadTimeMs",
+     "type": "integer",
+     "required": false,
+     "personal_data": false,
+     "description": "Час завантаження сторінки в мілісекундах.",
+     "example": "250"
+    }
+   ],
+   "queue_type": "super-stream",
+   "ordering_key": "userId",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Обрано super-stream через високе навантаження (1500 подій/с) та потребу в масштабуванні за допомогою партицій. Порядок подій важливий у межах кожного користувача для правильного відстеження сесій. Термін зберігання встановлено на рівні 7 днів для перерахунку метрик.",
+   "assumptions": [
+    "Використовується супер-стрім для розподілу навантаження на кілька споживачів.",
+    "Ідентифікатор користувача є достатнім для забезпечення послідовності подій.",
+    "Час зберігання даних становить рівно 7 днів відповідно до бізнес-вимог."
+   ]
+  },
+  "knowledge": "Нічого не знайдено за цим запитом.",
+  "searches": 1,
+  "request": "Користувач переглянув сторінку вебсайту. Подію публікує collector API, читають сервіс сесій і дашборд відвідуваності. У середньому 1500 подій/с, порядок важливий у межах користувача, треба мати змогу перерахувати метрики за 7 днів.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "session-service: ідентифікатор сесії (sessionId) для прив'язки події до конкретної сесії користувача",
+    "analytics-dashboard: геолокація або країна користувача для розширених метрик відвідуваності"
+   ],
+   "evolution": [
+    "Додавання поля sessionId як необов'язкового (compatible): дозволить сервісу сесій легше групувати події без ручного обчислення таймаутів.",
+    "Додавання поля deviceType як обов'язкового у новій версії схеми (breaking): знадобиться для розрізнення мобільного та десктопного трафіку в дашборді."
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "ordering",
+     "severity": "high",
+     "description": "Порядок подій page.viewed може порушитися при обробці в session-service через паралельне читання партицій super-stream для одного userId.",
+     "mitigation": "Налаштувати маршрутизацію у super-stream за ordering_key (userId) та забезпечити монопольну обробку подій одного користувача в одному воркері session-service."
+    },
+    {
+     "category": "storage",
+     "severity": "high",
+     "description": "Зберігання 1500 подій/с протягом 7 днів у RabbitMQ super-stream вимагає значного обсягу дискового простору та загрожує переповненням тому.",
+     "mitigation": "Виділити диск із розрахунку мінімум 900 млн подій із запасом та налаштувати моніторинг квоти retentions у брокері повідомлень."
+    },
+    {
+     "category": "late events",
+     "severity": "medium",
+     "description": "Події page.viewed можуть надходити із запізненням через погане інтернет-зєднання клієнта, що спотворює денні агрегації в analytics-dashboard за 7 днів.",
+     "mitigation": "Використовувати поле occurredAt замість часу отримання брокером для розрахунку метрик та налаштувати вікно перерахунку (watermarking) у analytics-dashboard."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service (стежить за активністю користувачів); analytics-dashboard (рахує метрики відвідуваності)\n- Черга RabbitMQ: super-stream\n- Ключ порядку: userId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nОбрано super-stream через високе навантаження (1500 подій/с) та потребу в масштабуванні за допомогою партицій. Порядок подій важливий у межах кожного користувача для правильного відстеження сесій. Термін зберігання встановлено на рівні 7 днів для перерахунку метрик.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| userId | string | так | так | Анонімізований ідентифікатор користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача. |\n| url | string | так | ні | Адреса переглянутої сторінки. |\n| referrerUrl | string | ні | ні | Сторінка, з якої перейшов користувач. |\n| userAgent | string | ні | ні | Інформація про браузер та пристрій. |\n| loadTimeMs | integer | ні | ні | Час завантаження сторінки в мілісекундах. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T12:34:56Z\",\n  \"schemaVersion\": 1,\n  \"userId\": \"usr_987654321\",\n  \"sequence\": 42,\n  \"url\": \"https://example.com/products\",\n  \"referrerUrl\": \"https://google.com\",\n  \"userAgent\": \"Mozilla/5.0...\",\n  \"loadTimeMs\": 250\n}\n```\n\n## Припущення\n- Використовується супер-стрім для розподілу навантаження на кілька споживачів.\n- Ідентифікатор користувача є достатнім для забезпечення послідовності подій.\n- Час зберігання даних становить рівно 7 днів відповідно до бізнес-вимог.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- session-service: ідентифікатор сесії (sessionId) для прив'язки події до конкретної сесії користувача\n- analytics-dashboard: геолокація або країна користувача для розширених метрик відвідуваності\n\nЕволюція схеми:\n- Додавання поля sessionId як необов'язкового (compatible): дозволить сервісу сесій легше групувати події без ручного обчислення таймаутів.\n- Додавання поля deviceType як обов'язкового у новій версії схеми (breaking): знадобиться для розрізнення мобільного та десктопного трафіку в дашборді.\n\n## Ризики\n- **ordering** (high): Порядок подій page.viewed може порушитися при обробці в session-service через паралельне читання партицій super-stream для одного userId. → Налаштувати маршрутизацію у super-stream за ordering_key (userId) та забезпечити монопольну обробку подій одного користувача в одному воркері session-service.\n- **storage** (high): Зберігання 1500 подій/с протягом 7 днів у RabbitMQ super-stream вимагає значного обсягу дискового простору та загрожує переповненням тому. → Виділити диск із розрахунку мінімум 900 млн подій із запасом та налаштувати моніторинг квоти retentions у брокері повідомлень.\n- **late events** (medium): Події page.viewed можуть надходити із запізненням через погане інтернет-зєднання клієнта, що спотворює денні агрегації в analytics-dashboard за 7 днів. → Використовувати поле occurredAt замість часу отримання брокером для розрахунку метрик та налаштувати вікно перерахунку (watermarking) у analytics-dashboard.\n\n## Факти з бази знань\nНічого не знайдено за цим запитом.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 0.39,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"collector API вебсайт сесії дашборд 1500 подій порядок користувача 7 днів\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 1.21,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 6.82,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "Нічого не знайдено за цим запитом."
+  },
+  {
+   "t": 8.96,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"event_name\": \"page.viewed\", \"producer\": \"collector-api\", \"consumers\": [\"session-service (стежить за активністю користувачів)\", \"analytics-dashboard (рахує метрики відвідуваності)\"], \"fields\": [{\"name\": \"eventId\", \"type\": \"uuid\", \"required\": true, \"personal_data\": false, \"description\": \"Унікальний ідентифікатор події.\", \"example\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\"}, {\"name\": \"occurredAt\", \"type\": \"date-time\", \"required\": true, \"personal_data\": false, \"description\": \"Час виникнення події у форматі UTC.\", \"example\": \"2023-10-25T12:34:56Z\"}, {\"name\": \"schemaVersion\", \"type\": \"integer\", \"required\": true, \"personal_data\": false, \"description\": \"Версія схеми даних події.\", \"example\": \"1\"}, {\"name\": \"userId\", \"type\": \"string\", \"required\": true, \"personal_data\": true, \"description\": \"Анонімізований ідентифікатор користувача.\", \"example\": \"usr_987654321\"}, {\"name\": \"sequence\", \"type\": \"integer\", \"required\": true, \"personal_data\": false, \"description\": \"Порядковий номер події в межах користувача.\", \"example\": \"42\"}, {\"name\": \"url\", \"type\": \"string\", \"required\": true, \"personal_data\": false, \"description\": \"Адреса переглянутої сторінки.\", \"example\": \"https://example.com/products\"}, {\"name\": \"referrerUrl\", \"type\": \"string\", \"required\": false, \"personal_data\": false, \"description\": \"Сторінка, з якої перейшов користувач.\", \"example\": \"https://google.com\"}, {\"name\": \"userAgent\", \"type\": \"string\", \"required\": false, \"personal_data\": false, \"description\": \"Інформація про браузер та пристрій.\", \"example\": \"Mozilla/5.0...\"}, {\"name\": \"loadTimeMs\", \"type\": \"integer\", \"required\": false, \"personal_data\": false, \"description\": \"Час завантаження сторінки в мілісекундах.\", \"example\": \"250\"}], \"queue_type\": \"super-stream\", \"ordering_key\": \"userId\", \"retention\": \"7D\", \"dead_letter_exchange\": \"\", \"rationale\": \"Обрано super-stream через високе навантаження (1500 подій/с) та потребу в масштабуванні за допомогою партицій. Порядок подій важливий у межах кожного користувача для правильного відстеження сесій. Термін зберігання встановлено на рівні 7 днів для перерахунку метрик.\", \"assumptions\": [\"Використовується супер-стрім для розподілу навантаження на кілька споживачів.\", \"Ідентифікатор користувача є достатнім для забезпечення послідовності подій.\", \"Час зберігання даних становить рівно 7 днів відповідно до бізнес-вимог.\"]}"
+  },
+  {
+   "t": 8.96,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 16.21,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"session-service: ідентифікатор сесії (sessionId) для прив'язки події до конкретної сесії користувача\",\n    \"analytics-dashboard: геолокація або країна користувача для розширених метрик відвідуваності\"\n  ],\n  \"evolution\": [\n    \"Додавання поля sessionId як необов'язкового (compatible): дозволить сервісу сесій легше групувати події без ручного обчислення таймаутів.\",\n    \"Додавання поля deviceType як обов'язкового у новій версії схеми (breaking): знадобиться для розрізнення мобільного та десктопного трафіку в дашборді.\"\n  ]\n}"
+  },
+  {
+   "t": 16.26,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\"risks\": [{\"category\": \"ordering\", \"severity\": \"high\", \"description\": \"Порядок подій page.viewed може порушитися при обробці в session-service через паралельне читання партицій super-stream для одного userId.\", \"mitigation\": \"Налаштувати маршрутизацію у super-stream за ordering_key (userId) та забезпечити монопольну обробку подій одного користувача в одному воркері session-service.\"}, {\"category\": \"storage\", \"severity\": \"high\", \"description\": \"Зберігання 1500 подій/с протягом 7 днів у RabbitMQ super-stream вимагає значного обсягу дискового простору та загрожує переповненням тому.\", \"mitigation\": \"Виділити диск із розрахунку мінімум 900 млн подій із запасом та налаштувати моніторинг квоти retentions у брокері повідомлень.\"}, {\"category\": \"late events\", \"severity\": \"medium\", \"description\": \"Події page.viewed можуть надходити із запізненням через погане інтернет-зєднання клієнта, що спотворює денні агрегації в analytics-dashboard за 7 днів.\", \"mitigation\": \"Використовувати поле occurredAt замість часу отримання брокером для розрахунку метрик та налаштувати вікно перерахунку (watermarking) у analytics-dashboard.\"}]}"
+  },
+  {
+   "t": 16.27,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 17.32,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 17.32,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 17.32,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події page.viewed\n\n- Публікує: collector-api\n- Читають: session-service (стежить за активністю користувачів); analytics-dashboard (рахує метрики відвідуваності)\n- Черга RabbitMQ: super-stream\n- Ключ порядку: userId\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nОбрано super-stream через високе навантаження (1500 подій/с) та потребу в масштабуванні за допомогою партицій. Порядок подій важливий у межах кожного користувача для правильного відстеження сесій. Термін зберігання встановлено на рівні 7 днів для перерахунку метрик.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час виникнення події у форматі UTC. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| userId | string | так | так | Анонімізований ідентифікатор користувача. |\n| sequence | integer | так | ні | Порядковий номер події в межах користувача. |\n| url | string | так | ні | Адреса переглянутої сторінки. |\n| referrerUrl | string | ні | ні | Сторінка, з якої перейшов користувач. |\n| userAgent | string | ні | ні | Інформація про браузер та пристрій. |\n| loadTimeMs | integer | ні | ні | Час завантаження сторінки в мілісекундах. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d\",\n  \"occurredAt\": \"2023-10-25T12:34:56Z\",\n  \"schemaVersion\": 1,\n  \"userId\": \"usr_987654321\",\n  \"sequence\": 42,\n  \"url\": \"https://example.com/products\",\n  \"referrerUrl\": \"https://google.com\",\n  \"userAgent\": \"Mozilla/5.0...\",\n  \"loadTimeMs\": 250\n}\n```\n\n## Припущення\n- Використовується супер-стрім для розподілу навантаження на кілька споживачів.\n- Ідентифікатор користувача є достатнім для забезпечення послідовності подій.\n- Час зберігання даних становить рівно 7 днів відповідно до бізнес-вимог.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- session-service: ідентифікатор сесії (sessionId) для прив'язки події до конкретної сесії користувача\n- analytics-dashboard: геолокація або країна користувача для розширених метрик відвідуваності\n\nЕволюція схеми:\n- Додавання поля sessionId як необов'язкового (compatible): дозволить сервісу сесій легше групувати події без ручного обчислення таймаутів.\n- Додавання поля deviceType як обов'язкового у новій версії схеми (breaking): знадобиться для розрізнення мобільного та десктопного трафіку в дашборді.\n\n## Ризики\n- **ordering** (high): Порядок подій page.viewed може порушитися при обробці в session-service через паралельне читання партицій super-stream для одного userId. → Налаштувати маршрутизацію у super-stream за ordering_key (userId) та забезпечити монопольну обробку подій одного користувача в одному воркері session-service.\n- **storage** (high): Зберігання 1500 подій/с протягом 7 днів у RabbitMQ super-stream вимагає значного обсягу дискового простору та загрожує переповненням тому. → Виділити диск із розрахунку мінімум 900 млн подій із запасом та налаштувати моніторинг квоти retentions у брокері повідомлень.\n- **late events** (medium): Події page.viewed можуть надходити із запізненням через погане інтернет-зєднання клієнта, що спотворює денні агрегації в analytics-dashboard за 7 днів. → Використовувати поле occurredAt замість часу отримання брокером для розрахунку метрик та налаштувати вікно перерахунку (watermarking) у analytics-dashboard.\n\n## Факти з бази знань\nНічого не знайдено за цим запитом.\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 1272,
+  "designer": 1188,
+  "consumer_reviewer": 1110,
+  "reliability_reviewer": 1249,
+  "architect": 2139
+ },
+ "seconds": 17.32
+}

@@ -1,0 +1,258 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Датчик у цеху виміряв температуру. 10 000 датчиків надсилають значення щосекунди через шлюз із нестабільним мобільним зв'язком, тому частина вимірів приходить із запізненням до 10 хвилин. Читають сервіс віконних агрегатів і сервіс тривог, порядок важливий у межах датчика, історія потрібна за 3 дні.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "sensor.temperature_measured",
+   "producer": "iot_gateway_service",
+   "consumers": [
+    "window_aggregation_service",
+    "alarm_service"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час вимірювання температури датчиком",
+     "example": "2023-10-25T12:00:00Z"
+    },
+    {
+     "name": "receivedAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час отримання події шлюзом",
+     "example": "2023-10-25T12:05:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми контракту події",
+     "example": "1"
+    },
+    {
+     "name": "userKey",
+     "type": "string",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор датчика",
+     "example": "sensor_workshop_01"
+    },
+    {
+     "name": "sequence",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Порядковий номер виміру в межах датчика",
+     "example": "1042"
+    },
+    {
+     "name": "temperature",
+     "type": "number",
+     "required": true,
+     "personal_data": false,
+     "description": "Виміряне значення температури в градусах Цельсія",
+     "example": "23.5"
+    },
+    {
+     "name": "batteryLevel",
+     "type": "integer",
+     "required": false,
+     "personal_data": false,
+     "description": "Рівень заряду батареї датчика у відсотках",
+     "example": "95"
+    },
+    {
+     "name": "signalQuality",
+     "type": "integer",
+     "required": false,
+     "personal_data": false,
+     "description": "Якість мобільного зв'язку на момент надсилання",
+     "example": "4"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "userKey",
+   "retention": "3D",
+   "dead_letter_exchange": "",
+   "rationale": "RabbitMQ Stream обрано тому, що кілька споживачів читають одні й ті самі історичні дані за 3 дні, а також через необхідність підтримки порядку повідомлень у межах кожного датчика за допомогою ключа та лічильника.",
+   "assumptions": [
+    "Датчики надсилають дані у форматі JSON через мобільний шлюз",
+    "Ідентифікатор датчика використовується як унікальний ключ для маршрутизації та впорядкування"
+   ]
+  },
+  "knowledge": "* Контракт події містить обов'язкові поля `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` (ID датчика) та `sequence` для забезпечення порядку в межах датчика [[Контракт події#Які поля обов'язкові?]].\n* Для надійної доставки повідомлень використовуються гарантії At-least-once, Publisher Confirms і Quorum Queue або RabbitMQ Stream для збереження історії подій [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]], [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n* Через затримки передачі до 10 хвилин використовується час події (`occurredAt`) замість часу обробки для коректного розрахунку метрик [[Час події і час обробки#Чому метрики рахують за часом події]].\n* Запізнілі події обробляються з урахуванням Watermark, оновлюючи результати віконних агрегатів або зберігаючись для аналізу [[Watermark#Що робити із запізнілою подією]].\n* Сервіс віконних агрегатів та сервіс тривог можуть читати історію за 3 дні завдяки тому, що RabbitMQ Stream зберігає події на диску після обробки [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].",
+  "searches": 3,
+  "request": "Датчик у цеху виміряв температуру. 10 000 датчиків надсилають значення щосекунди через шлюз із нестабільним мобільним зв'язком, тому частина вимірів приходить із запізненням до 10 хвилин. Читають сервіс віконних агрегатів і сервіс тривог, порядок важливий у межах датчика, історія потрібна за 3 дні.",
+  "format_issues": [],
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "late events",
+     "severity": "high",
+     "description": "Мобільний зв'язок із запізненням до 10 хвилин призводить до надходження запізнілих подій, що впливає на розрахунки у віконному агрегаті та спрацювання сигналізації.",
+     "mitigation": "window_aggregation_service повинен використовувати час occurredAt замість часу обробки для побудови вікон та враховувати Watermark у 10 хвилин для коректної обробки запізнень."
+    },
+    {
+     "category": "storage",
+     "severity": "medium",
+     "description": "10 000 датчиків, які надсилають значення щосекунди протягом 3 днів, створюють значне навантаження на диск та потребують точного розрахунку об'єму RabbitMQ Stream.",
+     "mitigation": "Встановити політику retention рівно на 3 дні у конфігурації RabbitMQ Stream та зарезервувати мінімум 250 ГБ високошвидкісного дискового простору NVMe для потоку sensor.temperature_measured."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ streams не підтримують dead letter exchanges, помилкові або пошкоджені повідомлення від iot_gateway_service можуть спричинити нескінченні цикли збоїв споживачів.",
+     "mitigation": "window_aggregation_service та alarm_service повинні реалізувати локальну обробку помилок (try-catch із логуванням та пропуском події) або записувати такі події у власний табличний Error Log замість реюстрування."
+    }
+   ]
+  },
+  "consumer_review": {
+   "usability": 5,
+   "missing_data": [],
+   "evolution": [
+    "Додавання поля одиниць вимірювання температури (наприклад, шкала Кельвіна чи Фаренгейта), сумісна зміна",
+    "Додавання метаданих про статус калібрування датчика, сумісна зміна",
+    "Зміна типу поля sequence з integer на long для запобігання переповненню при тривалій експлуатації, руйнівна зміна",
+    "Розподіл поля temperature на складові внутрішньої та зовнішньої температури пристрою, руйнівна зміна"
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події sensor.temperature_measured\n\n- Публікує: iot_gateway_service\n- Читають: window_aggregation_service; alarm_service\n- Черга RabbitMQ: stream\n- Ключ порядку: userKey\n- Зберігання (x-max-age): 3D\n- Dead letter exchange: немає\n\nRabbitMQ Stream обрано тому, що кілька споживачів читають одні й ті самі історичні дані за 3 дні, а також через необхідність підтримки порядку повідомлень у межах кожного датчика за допомогою ключа та лічильника.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час вимірювання температури датчиком |\n| receivedAt | date-time | так | ні | Час отримання події шлюзом |\n| schemaVersion | integer | так | ні | Версія схеми контракту події |\n| userKey | string | так | ні | Унікальний ідентифікатор датчика |\n| sequence | integer | так | ні | Порядковий номер виміру в межах датчика |\n| temperature | number | так | ні | Виміряне значення температури в градусах Цельсія |\n| batteryLevel | integer | ні | ні | Рівень заряду батареї датчика у відсотках |\n| signalQuality | integer | ні | ні | Якість мобільного зв'язку на момент надсилання |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-25T12:00:00Z\",\n  \"receivedAt\": \"2023-10-25T12:05:00Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"sensor_workshop_01\",\n  \"sequence\": 1042,\n  \"temperature\": 23.5,\n  \"batteryLevel\": 95,\n  \"signalQuality\": 4\n}\n```\n\n## Припущення\n- Датчики надсилають дані у форматі JSON через мобільний шлюз\n- Ідентифікатор датчика використовується як унікальний ключ для маршрутизації та впорядкування\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля одиниць вимірювання температури (наприклад, шкала Кельвіна чи Фаренгейта), сумісна зміна\n- Додавання метаданих про статус калібрування датчика, сумісна зміна\n- Зміна типу поля sequence з integer на long для запобігання переповненню при тривалій експлуатації, руйнівна зміна\n- Розподіл поля temperature на складові внутрішньої та зовнішньої температури пристрою, руйнівна зміна\n\n## Ризики\n- **late events** (high): Мобільний зв'язок із запізненням до 10 хвилин призводить до надходження запізнілих подій, що впливає на розрахунки у віконному агрегаті та спрацювання сигналізації. → window_aggregation_service повинен використовувати час occurredAt замість часу обробки для побудови вікон та враховувати Watermark у 10 хвилин для коректної обробки запізнень.\n- **storage** (medium): 10 000 датчиків, які надсилають значення щосекунди протягом 3 днів, створюють значне навантаження на диск та потребують точного розрахунку об'єму RabbitMQ Stream. → Встановити політику retention рівно на 3 дні у конфігурації RabbitMQ Stream та зарезервувати мінімум 250 ГБ високошвидкісного дискового простору NVMe для потоку sensor.temperature_measured.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, помилкові або пошкоджені повідомлення від iot_gateway_service можуть спричинити нескінченні цикли збоїв споживачів. → window_aggregation_service та alarm_service повинні реалізувати локальну обробку помилок (try-catch із логуванням та пропуском події) або записувати такі події у власний табличний Error Log замість реюстрування.\n\n## Факти з бази знань\n* Контракт події містить обов'язкові поля `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` (ID датчика) та `sequence` для забезпечення порядку в межах датчика [[Контракт події#Які поля обов'язкові?]].\n* Для надійної доставки повідомлень використовуються гарантії At-least-once, Publisher Confirms і Quorum Queue або RabbitMQ Stream для збереження історії подій [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]], [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n* Через затримки передачі до 10 хвилин використовується час події (`occurredAt`) замість часу обробки для коректного розрахунку метрик [[Час події і час обробки#Чому метрики рахують за часом події]].\n* Запізнілі події обробляються з урахуванням Watermark, оновлюючи результати віконних агрегатів або зберігаючись для аналізу [[Watermark#Що робити із запізнілою подією]].\n* Сервіс віконних агрегатів та сервіс тривог можуть читати історію за 3 дні завдяки тому, що RabbitMQ Stream зберігає події на диску після обробки [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 4.89,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"required fields event contract\"})",
+    "search_knowledge({\"query\": \"queue type delivery guarantee\"})",
+    "search_knowledge({\"query\": \"late events window processing\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 5.71,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 7.0,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* Контракт події містить обов'язкові поля `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` (ID датчика) та `sequence` для забезпечення порядку в межах датчика [[Контракт події#Які поля обов'язкові?]].\n* Для надійної доставки повідомлень використовуються гарантії At-least-once, Publisher Confirms і Quorum Queue або RabbitMQ Stream для збереження історії подій [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]], [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n* Через затримки передачі до 10 хвилин використовується час події (`occurredAt`) замість часу обробки для коректного розрахунку метрик [[Час події і час обробки#Чому метрики рахують за часом події]].\n* Запізнілі події обробляються з урахуванням Watermark, оновлюючи результати віконних агрегатів або зберігаючись для аналізу [[Watermark#Що робити із запізнілою подією]].\n* Сервіс віконних агрегатів та сервіс тривог можуть читати історію за 3 дні завдяки тому, що RabbitMQ Stream зберігає події на диску після обробки [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]]."
+  },
+  {
+   "t": 14.68,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"sensor.temperature_measured\",\n  \"producer\": \"iot_gateway_service\",\n  \"consumers\": [\n    \"window_aggregation_service\",\n    \"alarm_service\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час вимірювання температури датчиком\",\n      \"example\": \"2023-10-25T12:00:00Z\"\n    },\n    {\n      \"name\": \"receivedAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час отримання події шлюзом\",\n      \"example\": \"2023-10-25T12:05:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми контракту події\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"userKey\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор датчика\",\n      \"example\": \"sensor_workshop_01\"\n    },\n    {\n      \"name\": \"sequence\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Порядковий номер виміру в межах датчика\",\n      \"example\": \"1042\"\n    },\n    {\n      \"name\": \"temperature\",\n      \"type\": \"number\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Виміряне значення температури в градусах Цельсія\",\n      \"example\": \"23.5\"\n    },\n    {\n      \"name\": \"batteryLevel\",\n      \"type\": \"integer\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Рівень заряду батареї датчика у відсотках\",\n      \"example\": \"95\"\n    },\n    {\n      \"name\": \"signalQuality\",\n      \"type\": \"integer\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Якість мобільного зв'язку на момент надсилання\",\n      \"example\": \"4\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"userKey\",\n  \"retention\": \"3D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"RabbitMQ Stream обрано тому, що кілька споживачів читають одні й ті самі історичні дані за 3 дні, а також через необхідність підтримки порядку повідомлень у межах кожного датчика за допомогою ключа та лічильника.\",\n  \"assumptions\": [\n    \"Датчики надсилають дані у форматі JSON через мобільний шлюз\",\n    \"Ідентифікатор датчика використовується як унікальний ключ для маршрутизації та впорядкування\"\n  ]\n}"
+  },
+  {
+   "t": 14.68,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 16.61,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"late events\",\n      \"severity\": \"high\",\n      \"description\": \"Мобільний зв'язок із запізненням до 10 хвилин призводить до надходження запізнілих подій, що впливає на розрахунки у віконному агрегаті та спрацювання сигналізації.\",\n      \"mitigation\": \"window_aggregation_service повинен використовувати час occurredAt замість часу обробки для побудови вікон та враховувати Watermark у 10 хвилин для коректної обробки запізнень.\"\n    },\n    {\n      \"category\": \"storage\",\n      \"severity\": \"medium\",\n      \"description\": \"10 000 датчиків, які надсилають значення щосекунди протягом 3 днів, створюють значне навантаження на диск та потребують точного розрахунку об'єму RabbitMQ Stream.\",\n      \"mitigation\": \"Встановити політику retention рівно на 3 дні у конфігурації RabbitMQ Stream та зарезервувати мінімум 250 ГБ високошвидкісного дискового простору NVMe для потоку sensor.temperature_measured.\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"high\",\n      \"description\": \"Оскільки RabbitMQ streams не підтримують dead letter exchanges, помилкові або пошкоджені повідомлення від iot_gateway_service можуть спричинити нескінченні цикли збоїв споживачів.\",\n      \"mitigation\": \"window_aggregation_service та alarm_service повинні реалізувати локальну обробку помилок (try-catch із логуванням та пропуском події) або записувати такі події у власний табличний Error Log замість реюстрування.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 21.93,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 5,\n  \"missing_data\": [],\n  \"evolution\": [\n    \"Додавання поля одиниць вимірювання температури (наприклад, шкала Кельвіна чи Фаренгейта), сумісна зміна\",\n    \"Додавання метаданих про статус калібрування датчика, сумісна зміна\",\n    \"Зміна типу поля sequence з integer на long для запобігання переповненню при тривалій експлуатації, руйнівна зміна\",\n    \"Розподіл поля temperature на складові внутрішньої та зовнішньої температури пристрою, руйнівна зміна\"\n  ]\n}"
+  },
+  {
+   "t": 21.93,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 28.38,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 28.38,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 28.38,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події sensor.temperature_measured\n\n- Публікує: iot_gateway_service\n- Читають: window_aggregation_service; alarm_service\n- Черга RabbitMQ: stream\n- Ключ порядку: userKey\n- Зберігання (x-max-age): 3D\n- Dead letter exchange: немає\n\nRabbitMQ Stream обрано тому, що кілька споживачів читають одні й ті самі історичні дані за 3 дні, а також через необхідність підтримки порядку повідомлень у межах кожного датчика за допомогою ключа та лічильника.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події |\n| occurredAt | date-time | так | ні | Час вимірювання температури датчиком |\n| receivedAt | date-time | так | ні | Час отримання події шлюзом |\n| schemaVersion | integer | так | ні | Версія схеми контракту події |\n| userKey | string | так | ні | Унікальний ідентифікатор датчика |\n| sequence | integer | так | ні | Порядковий номер виміру в межах датчика |\n| temperature | number | так | ні | Виміряне значення температури в градусах Цельсія |\n| batteryLevel | integer | ні | ні | Рівень заряду батареї датчика у відсотках |\n| signalQuality | integer | ні | ні | Якість мобільного зв'язку на момент надсилання |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-25T12:00:00Z\",\n  \"receivedAt\": \"2023-10-25T12:05:00Z\",\n  \"schemaVersion\": 1,\n  \"userKey\": \"sensor_workshop_01\",\n  \"sequence\": 1042,\n  \"temperature\": 23.5,\n  \"batteryLevel\": 95,\n  \"signalQuality\": 4\n}\n```\n\n## Припущення\n- Датчики надсилають дані у форматі JSON через мобільний шлюз\n- Ідентифікатор датчика використовується як унікальний ключ для маршрутизації та впорядкування\n\n## Погляд споживачів (придатність 5/5)\nБракує даних:\n- немає\n\nЕволюція схеми:\n- Додавання поля одиниць вимірювання температури (наприклад, шкала Кельвіна чи Фаренгейта), сумісна зміна\n- Додавання метаданих про статус калібрування датчика, сумісна зміна\n- Зміна типу поля sequence з integer на long для запобігання переповненню при тривалій експлуатації, руйнівна зміна\n- Розподіл поля temperature на складові внутрішньої та зовнішньої температури пристрою, руйнівна зміна\n\n## Ризики\n- **late events** (high): Мобільний зв'язок із запізненням до 10 хвилин призводить до надходження запізнілих подій, що впливає на розрахунки у віконному агрегаті та спрацювання сигналізації. → window_aggregation_service повинен використовувати час occurredAt замість часу обробки для побудови вікон та враховувати Watermark у 10 хвилин для коректної обробки запізнень.\n- **storage** (medium): 10 000 датчиків, які надсилають значення щосекунди протягом 3 днів, створюють значне навантаження на диск та потребують точного розрахунку об'єму RabbitMQ Stream. → Встановити політику retention рівно на 3 дні у конфігурації RabbitMQ Stream та зарезервувати мінімум 250 ГБ високошвидкісного дискового простору NVMe для потоку sensor.temperature_measured.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, помилкові або пошкоджені повідомлення від iot_gateway_service можуть спричинити нескінченні цикли збоїв споживачів. → window_aggregation_service та alarm_service повинні реалізувати локальну обробку помилок (try-catch із логуванням та пропуском події) або записувати такі події у власний табличний Error Log замість реюстрування.\n\n## Факти з бази знань\n* Контракт події містить обов'язкові поля `eventId`, `occurredAt`, `receivedAt`, `schemaVersion`, `userKey` (ID датчика) та `sequence` для забезпечення порядку в межах датчика [[Контракт події#Які поля обов'язкові?]].\n* Для надійної доставки повідомлень використовуються гарантії At-least-once, Publisher Confirms і Quorum Queue або RabbitMQ Stream для збереження історії подій [[Гарантії доставки#Чим відрізняються три типи доставки?]], [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]], [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n* Через затримки передачі до 10 хвилин використовується час події (`occurredAt`) замість часу обробки для коректного розрахунку метрик [[Час події і час обробки#Чому метрики рахують за часом події]].\n* Запізнілі події обробляються з урахуванням Watermark, оновлюючи результати віконних агрегатів або зберігаючись для аналізу [[Watermark#Що робити із запізнілою подією]].\n* Сервіс віконних агрегатів та сервіс тривог можуть читати історію за 3 дні завдяки тому, що RabbitMQ Stream зберігає події на диску після обробки [[RabbitMQ Stream#Чим Stream відрізняється від звичайної черги?]].\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "reliability_reviewer": 1,
+  "consumer_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 2890,
+  "designer": 2032,
+  "reliability_reviewer": 1339,
+  "consumer_reviewer": 1066,
+  "architect": 2200
+ },
+ "seconds": 28.38
+}

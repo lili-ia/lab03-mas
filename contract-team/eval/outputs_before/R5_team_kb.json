@@ -1,0 +1,252 @@
+{
+ "model": "gemini-3.5-flash-lite",
+ "request": "Відвідувач надіслав форму зворотного зв'язку на сайті: ім'я, email і текст звернення. Потрібна подія для CRM і для підрахунку кількості звернень у реальному часі.",
+ "state": {
+  "drafts": 1,
+  "feedback": "",
+  "contract": {
+   "event_name": "contact.form.submitted",
+   "producer": "website-frontend",
+   "consumers": [
+    "crm-service для збереження контактних даних та звернення клієнта",
+    "analytics-service для підрахунку кількості звернень у реальному часі"
+   ],
+   "fields": [
+    {
+     "name": "eventId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор події.",
+     "example": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "occurredAt",
+     "type": "date-time",
+     "required": true,
+     "personal_data": false,
+     "description": "Час, коли відвідувач надіслав форму.",
+     "example": "2023-10-27T10:00:00Z"
+    },
+    {
+     "name": "schemaVersion",
+     "type": "integer",
+     "required": true,
+     "personal_data": false,
+     "description": "Версія схеми даних події.",
+     "example": "1"
+    },
+    {
+     "name": "submissionId",
+     "type": "uuid",
+     "required": true,
+     "personal_data": false,
+     "description": "Унікальний ідентифікатор поданого звернення.",
+     "example": "223e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+     "name": "visitorName",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Ім'я відвідувача, вказане у формі.",
+     "example": "Іван Петренко"
+    },
+    {
+     "name": "email",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Електронна пошта відвідувача для зв'язку.",
+     "example": "ivan@example.com"
+    },
+    {
+     "name": "messageText",
+     "type": "string",
+     "required": true,
+     "personal_data": true,
+     "description": "Текст звернення відвідувача.",
+     "example": "Доброго дня, хочу замовити консультацію."
+    },
+    {
+     "name": "sourcePageUrl",
+     "type": "string",
+     "required": false,
+     "personal_data": false,
+     "description": "Адреса сторінки, з якої було надіслано форму.",
+     "example": "https://example.com/contact"
+    }
+   ],
+   "queue_type": "stream",
+   "ordering_key": "",
+   "retention": "7D",
+   "dead_letter_exchange": "",
+   "rationale": "Для цієї події обрано RabbitMQ Stream, оскільки її читають кілька незалежних споживачів (CRM та сервіс аналітики в реальному часі), при цьому аналітиці може знадобитися повторне читання історії. Зберігання повідомлень у стрімі протягом 7 днів забезпечує надійний аудит та повторну обробку даних без видалення їх після першого читання.",
+   "assumptions": [
+    "Форма зворотного зв'язку містить обов'язкові поля для імені, email та тексту звернення.",
+    "Сервіс аналітики може читати події зі стріму незалежно від CRM з власною позицією курсору.",
+    "Персональні дані обробляються з дотриманням політики конфіденційності.",
+    "Порядок обробки звернень від різних користувачів не має значення, тому ключ сортування не потрібен."
+   ]
+  },
+  "knowledge": "* Для системи обрано брокер RabbitMQ для передачі подій між сервісами, який підтримує черги, підтвердження доставки (ACK), повторні спроби та різні типи черг. [[Вибір брокера#Що обрано і чому?]]\n* Quorum Queue використовується для важливих повідомлень, які не можна втратити (наприклад, замовлень, платежів чи фінансових операцій), з реплікацією за допомогою алгоритму Raft і збереженням на диску. [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]]\n* RabbitMQ Stream є журналом повідомлень зі збереженням історії на диску, де повідомлення не видаляються після обробки та різні consumer-и можуть читати їх незалежно для історії, аудиту й повторного читання. [[RabbitMQ Streams#Чим Stream відрізняється від звичайної черги?]]\n* Використання паттерну Transactional outbox створює додаткову таблицю, фоновий процес і потенційні дублікати при повторній відправці, через що потрібні очищення таблиці та ідемпотентний consumer. [[Transactional outbox#Чим за це платять?]]",
+  "searches": 1,
+  "request": "Відвідувач надіслав форму зворотного зв'язку на сайті: ім'я, email і текст звернення. Потрібна подія для CRM і для підрахунку кількості звернень у реальному часі.",
+  "format_issues": [],
+  "consumer_review": {
+   "usability": 4,
+   "missing_data": [
+    "visitorPhone (для CRM-системи, щоб мати альтернативний канал зв'язку)"
+   ],
+   "evolution": [
+    "Додавання поля phone типу string (compatible), оскільки воно потрібне для розширення можливостей CRM-системи",
+    "Додавання поля category типу string (compatible), оскільки може знадобитися класифікація звернень для аналітики",
+    "Зміна типу поля submissionId з uuid на string (breaking), якщо зовнішня інтеграція почне передавати текстові ідентифікатори",
+    "Видалення поля sourcePageUrl (breaking), якщо зміниться логіка збору даних на фронтенді і споживачі почнуть від нього зависати"
+   ]
+  },
+  "reliability_review": {
+   "risks": [
+    {
+     "category": "personal data",
+     "severity": "high",
+     "description": "Подія contact.form.submitted містить відкриті персональні дані (visitorName, email, messageText), які зберігаються в RabbitMQ Stream протягом 7 днів.",
+     "mitigation": "Додати поле schemaVersion із шифруванням чутливих полів на рівні producer або налаштувати шифрування сховища RabbitMQ Stream для відповідності GDPR."
+    },
+    {
+     "category": "poison messages",
+     "severity": "high",
+     "description": "Оскільки RabbitMQ streams не підтримують dead letter exchanges, некоректне повідомлення, яке спричиняє падіння crm-service, призведе до нескінченного циклу повторних спроб та блокування позиції курсору (offset).",
+     "mitigation": "Реалізувати логіку обробки помилок у crm-service та analytics-service із локальною таблицею помилок (retry limit) та пропуском невдалих offset після вичерпання спроб."
+    },
+    {
+     "category": "duplicates",
+     "severity": "medium",
+     "description": "Мережеві збої між website-frontend та RabbitMQ можуть призвести до повторної відправки однієї і тієї ж форми з тим самим submissionId.",
+     "mitigation": "Зробити споживач crm-service ідемпотентним, використовуючи submissionId як унікальний ключ дедуплікації в базі даних CRM."
+    }
+   ]
+  },
+  "verdict": {
+   "decision": "APPROVE",
+   "comments": []
+  },
+  "stop_reason": "approved",
+  "report": "# Контракт події contact.form.submitted\n\n- Публікує: website-frontend\n- Читають: crm-service для збереження контактних даних та звернення клієнта; analytics-service для підрахунку кількості звернень у реальному часі\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nДля цієї події обрано RabbitMQ Stream, оскільки її читають кілька незалежних споживачів (CRM та сервіс аналітики в реальному часі), при цьому аналітиці може знадобитися повторне читання історії. Зберігання повідомлень у стрімі протягом 7 днів забезпечує надійний аудит та повторну обробку даних без видалення їх після першого читання.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час, коли відвідувач надіслав форму. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| submissionId | uuid | так | ні | Унікальний ідентифікатор поданого звернення. |\n| visitorName | string | так | так | Ім'я відвідувача, вказане у формі. |\n| email | string | так | так | Електронна пошта відвідувача для зв'язку. |\n| messageText | string | так | так | Текст звернення відвідувача. |\n| sourcePageUrl | string | ні | ні | Адреса сторінки, з якої було надіслано форму. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 1,\n  \"submissionId\": \"223e4567-e89b-12d3-a456-426614174000\",\n  \"visitorName\": \"Іван Петренко\",\n  \"email\": \"ivan@example.com\",\n  \"messageText\": \"Доброго дня, хочу замовити консультацію.\",\n  \"sourcePageUrl\": \"https://example.com/contact\"\n}\n```\n\n## Припущення\n- Форма зворотного зв'язку містить обов'язкові поля для імені, email та тексту звернення.\n- Сервіс аналітики може читати події зі стріму незалежно від CRM з власною позицією курсору.\n- Персональні дані обробляються з дотриманням політики конфіденційності.\n- Порядок обробки звернень від різних користувачів не має значення, тому ключ сортування не потрібен.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- visitorPhone (для CRM-системи, щоб мати альтернативний канал зв'язку)\n\nЕволюція схеми:\n- Додавання поля phone типу string (compatible), оскільки воно потрібне для розширення можливостей CRM-системи\n- Додавання поля category типу string (compatible), оскільки може знадобитися класифікація звернень для аналітики\n- Зміна типу поля submissionId з uuid на string (breaking), якщо зовнішня інтеграція почне передавати текстові ідентифікатори\n- Видалення поля sourcePageUrl (breaking), якщо зміниться логіка збору даних на фронтенді і споживачі почнуть від нього зависати\n\n## Ризики\n- **personal data** (high): Подія contact.form.submitted містить відкриті персональні дані (visitorName, email, messageText), які зберігаються в RabbitMQ Stream протягом 7 днів. → Додати поле schemaVersion із шифруванням чутливих полів на рівні producer або налаштувати шифрування сховища RabbitMQ Stream для відповідності GDPR.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, некоректне повідомлення, яке спричиняє падіння crm-service, призведе до нескінченного циклу повторних спроб та блокування позиції курсору (offset). → Реалізувати логіку обробки помилок у crm-service та analytics-service із локальною таблицею помилок (retry limit) та пропуском невдалих offset після вичерпання спроб.\n- **duplicates** (medium): Мережеві збої між website-frontend та RabbitMQ можуть призвести до повторної відправки однієї і тієї ж форми з тим самим submissionId. → Зробити споживач crm-service ідемпотентним, використовуючи submissionId як унікальний ключ дедуплікації в базі даних CRM.\n\n## Факти з бази знань\n* Для системи обрано брокер RabbitMQ для передачі подій між сервісами, який підтримує черги, підтвердження доставки (ACK), повторні спроби та різні типи черг. [[Вибір брокера#Що обрано і чому?]]\n* Quorum Queue використовується для важливих повідомлень, які не можна втратити (наприклад, замовлень, платежів чи фінансових операцій), з реплікацією за допомогою алгоритму Raft і збереженням на диску. [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]]\n* RabbitMQ Stream є журналом повідомлень зі збереженням історії на диску, де повідомлення не видаляються після обробки та різні consumer-и можуть читати їх незалежно для історії, аудиту й повторного читання. [[RabbitMQ Streams#Чим Stream відрізняється від звичайної черги?]]\n* Використання паттерну Transactional outbox створює додаткову таблицю, фоновий процес і потенційні дублікати при повторній відправці, через що потрібні очищення таблиці та ідемпотентний consumer. [[Transactional outbox#Чим за це платять?]]\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+ },
+ "trace": [
+  {
+   "t": 0.0,
+   "author": "contract_team",
+   "node": "intake@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 0.63,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [
+    "search_knowledge({\"query\": \"форма зворотного зв'язку CRM брокер черги події\"})"
+   ],
+   "text": ""
+  },
+  {
+   "t": 1.0,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 4.84,
+   "author": "researcher",
+   "node": "researcher@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "* Для системи обрано брокер RabbitMQ для передачі подій між сервісами, який підтримує черги, підтвердження доставки (ACK), повторні спроби та різні типи черг. [[Вибір брокера#Що обрано і чому?]]\n* Quorum Queue використовується для важливих повідомлень, які не можна втратити (наприклад, замовлень, платежів чи фінансових операцій), з реплікацією за допомогою алгоритму Raft і збереженням на диску. [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]]\n* RabbitMQ Stream є журналом повідомлень зі збереженням історії на диску, де повідомлення не видаляються після обробки та різні consumer-и можуть читати їх незалежно для історії, аудиту й повторного читання. [[RabbitMQ Streams#Чим Stream відрізняється від звичайної черги?]]\n* Використання паттерну Transactional outbox створює додаткову таблицю, фоновий процес і потенційні дублікати при повторній відправці, через що потрібні очищення таблиці та ідемпотентний consumer. [[Transactional outbox#Чим за це платять?]]"
+  },
+  {
+   "t": 9.36,
+   "author": "designer",
+   "node": "designer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"event_name\": \"contact.form.submitted\",\n  \"producer\": \"website-frontend\",\n  \"consumers\": [\n    \"crm-service для збереження контактних даних та звернення клієнта\",\n    \"analytics-service для підрахунку кількості звернень у реальному часі\"\n  ],\n  \"fields\": [\n    {\n      \"name\": \"eventId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор події.\",\n      \"example\": \"123e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"occurredAt\",\n      \"type\": \"date-time\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Час, коли відвідувач надіслав форму.\",\n      \"example\": \"2023-10-27T10:00:00Z\"\n    },\n    {\n      \"name\": \"schemaVersion\",\n      \"type\": \"integer\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Версія схеми даних події.\",\n      \"example\": \"1\"\n    },\n    {\n      \"name\": \"submissionId\",\n      \"type\": \"uuid\",\n      \"required\": true,\n      \"personal_data\": false,\n      \"description\": \"Унікальний ідентифікатор поданого звернення.\",\n      \"example\": \"223e4567-e89b-12d3-a456-426614174000\"\n    },\n    {\n      \"name\": \"visitorName\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Ім'я відвідувача, вказане у формі.\",\n      \"example\": \"Іван Петренко\"\n    },\n    {\n      \"name\": \"email\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Електронна пошта відвідувача для зв'язку.\",\n      \"example\": \"ivan@example.com\"\n    },\n    {\n      \"name\": \"messageText\",\n      \"type\": \"string\",\n      \"required\": true,\n      \"personal_data\": true,\n      \"description\": \"Текст звернення відвідувача.\",\n      \"example\": \"Доброго дня, хочу замовити консультацію.\"\n    },\n    {\n      \"name\": \"sourcePageUrl\",\n      \"type\": \"string\",\n      \"required\": false,\n      \"personal_data\": false,\n      \"description\": \"Адреса сторінки, з якої було надіслано форму.\",\n      \"example\": \"https://example.com/contact\"\n    }\n  ],\n  \"queue_type\": \"stream\",\n  \"ordering_key\": \"\",\n  \"retention\": \"7D\",\n  \"dead_letter_exchange\": \"\",\n  \"rationale\": \"Для цієї події обрано RabbitMQ Stream, оскільки її читають кілька незалежних споживачів (CRM та сервіс аналітики в реальному часі), при цьому аналітиці може знадобитися повторне читання історії. Зберігання повідомлень у стрімі протягом 7 днів забезпечує надійний аудит та повторну обробку даних без видалення їх після першого читання.\",\n  \"assumptions\": [\n    \"Форма зворотного зв'язку містить обов'язкові поля для імені, email та тексту звернення.\",\n    \"Сервіс аналітики може читати події зі стріму незалежно від CRM з власною позицією курсору.\",\n    \"Персональні дані обробляються з дотриманням політики конфіденційності.\",\n    \"Порядок обробки звернень від різних користувачів не має значення, тому ключ сортування не потрібен.\"\n  ]\n}"
+  },
+  {
+   "t": 9.36,
+   "author": "contract_team",
+   "node": "contract_check@1",
+   "route": "ok",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 10.56,
+   "author": "consumer_reviewer",
+   "node": "consumer_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"usability\": 4,\n  \"missing_data\": [\n    \"visitorPhone (для CRM-системи, щоб мати альтернативний канал зв'язку)\"\n  ],\n  \"evolution\": [\n    \"Додавання поля phone типу string (compatible), оскільки воно потрібне для розширення можливостей CRM-системи\",\n    \"Додавання поля category типу string (compatible), оскільки може знадобитися класифікація звернень для аналітики\",\n    \"Зміна типу поля submissionId з uuid на string (breaking), якщо зовнішня інтеграція почне передавати текстові ідентифікатори\",\n    \"Видалення поля sourcePageUrl (breaking), якщо зміниться логіка збору даних на фронтенді і споживачі почнуть від нього зависати\"\n  ]\n}"
+  },
+  {
+   "t": 11.18,
+   "author": "reliability_reviewer",
+   "node": "reliability_reviewer@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"risks\": [\n    {\n      \"category\": \"personal data\",\n      \"severity\": \"high\",\n      \"description\": \"Подія contact.form.submitted містить відкриті персональні дані (visitorName, email, messageText), які зберігаються в RabbitMQ Stream протягом 7 днів.\",\n      \"mitigation\": \"Додати поле schemaVersion із шифруванням чутливих полів на рівні producer або налаштувати шифрування сховища RabbitMQ Stream для відповідності GDPR.\"\n    },\n    {\n      \"category\": \"poison messages\",\n      \"severity\": \"high\",\n      \"description\": \"Оскільки RabbitMQ streams не підтримують dead letter exchanges, некоректне повідомлення, яке спричиняє падіння crm-service, призведе до нескінченного циклу повторних спроб та блокування позиції курсору (offset).\",\n      \"mitigation\": \"Реалізувати логіку обробки помилок у crm-service та analytics-service із локальною таблицею помилок (retry limit) та пропуском невдалих offset після вичерпання спроб.\"\n    },\n    {\n      \"category\": \"duplicates\",\n      \"severity\": \"medium\",\n      \"description\": \"Мережеві збої між website-frontend та RabbitMQ можуть призвести до повторної відправки однієї і тієї ж форми з тим самим submissionId.\",\n      \"mitigation\": \"Зробити споживач crm-service ідемпотентним, використовуючи submissionId як унікальний ключ дедуплікації в базі даних CRM.\"\n    }\n  ]\n}"
+  },
+  {
+   "t": 11.18,
+   "author": "contract_team",
+   "node": "reviews@1",
+   "route": null,
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 18.1,
+   "author": "architect",
+   "node": "architect@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "{\n  \"decision\": \"APPROVE\",\n  \"comments\": []\n}"
+  },
+  {
+   "t": 18.11,
+   "author": "contract_team",
+   "node": "gate@1",
+   "route": "publish",
+   "tool_calls": [],
+   "text": ""
+  },
+  {
+   "t": 18.11,
+   "author": "contract_team",
+   "node": "publish@1",
+   "route": null,
+   "tool_calls": [],
+   "text": "# Контракт події contact.form.submitted\n\n- Публікує: website-frontend\n- Читають: crm-service для збереження контактних даних та звернення клієнта; analytics-service для підрахунку кількості звернень у реальному часі\n- Черга RabbitMQ: stream\n- Ключ порядку: не потрібен\n- Зберігання (x-max-age): 7D\n- Dead letter exchange: немає\n\nДля цієї події обрано RabbitMQ Stream, оскільки її читають кілька незалежних споживачів (CRM та сервіс аналітики в реальному часі), при цьому аналітиці може знадобитися повторне читання історії. Зберігання повідомлень у стрімі протягом 7 днів забезпечує надійний аудит та повторну обробку даних без видалення їх після першого читання.\n\n## Поля payload\n| Поле | Тип | Обов'язкове | Персональні дані | Опис |\n|---|---|---|---|---|\n| eventId | uuid | так | ні | Унікальний ідентифікатор події. |\n| occurredAt | date-time | так | ні | Час, коли відвідувач надіслав форму. |\n| schemaVersion | integer | так | ні | Версія схеми даних події. |\n| submissionId | uuid | так | ні | Унікальний ідентифікатор поданого звернення. |\n| visitorName | string | так | так | Ім'я відвідувача, вказане у формі. |\n| email | string | так | так | Електронна пошта відвідувача для зв'язку. |\n| messageText | string | так | так | Текст звернення відвідувача. |\n| sourcePageUrl | string | ні | ні | Адреса сторінки, з якої було надіслано форму. |\n\n## Приклад payload\n```json\n{\n  \"eventId\": \"123e4567-e89b-12d3-a456-426614174000\",\n  \"occurredAt\": \"2023-10-27T10:00:00Z\",\n  \"schemaVersion\": 1,\n  \"submissionId\": \"223e4567-e89b-12d3-a456-426614174000\",\n  \"visitorName\": \"Іван Петренко\",\n  \"email\": \"ivan@example.com\",\n  \"messageText\": \"Доброго дня, хочу замовити консультацію.\",\n  \"sourcePageUrl\": \"https://example.com/contact\"\n}\n```\n\n## Припущення\n- Форма зворотного зв'язку містить обов'язкові поля для імені, email та тексту звернення.\n- Сервіс аналітики може читати події зі стріму незалежно від CRM з власною позицією курсору.\n- Персональні дані обробляються з дотриманням політики конфіденційності.\n- Порядок обробки звернень від різних користувачів не має значення, тому ключ сортування не потрібен.\n\n## Погляд споживачів (придатність 4/5)\nБракує даних:\n- visitorPhone (для CRM-системи, щоб мати альтернативний канал зв'язку)\n\nЕволюція схеми:\n- Додавання поля phone типу string (compatible), оскільки воно потрібне для розширення можливостей CRM-системи\n- Додавання поля category типу string (compatible), оскільки може знадобитися класифікація звернень для аналітики\n- Зміна типу поля submissionId з uuid на string (breaking), якщо зовнішня інтеграція почне передавати текстові ідентифікатори\n- Видалення поля sourcePageUrl (breaking), якщо зміниться логіка збору даних на фронтенді і споживачі почнуть від нього зависати\n\n## Ризики\n- **personal data** (high): Подія contact.form.submitted містить відкриті персональні дані (visitorName, email, messageText), які зберігаються в RabbitMQ Stream протягом 7 днів. → Додати поле schemaVersion із шифруванням чутливих полів на рівні producer або налаштувати шифрування сховища RabbitMQ Stream для відповідності GDPR.\n- **poison messages** (high): Оскільки RabbitMQ streams не підтримують dead letter exchanges, некоректне повідомлення, яке спричиняє падіння crm-service, призведе до нескінченного циклу повторних спроб та блокування позиції курсору (offset). → Реалізувати логіку обробки помилок у crm-service та analytics-service із локальною таблицею помилок (retry limit) та пропуском невдалих offset після вичерпання спроб.\n- **duplicates** (medium): Мережеві збої між website-frontend та RabbitMQ можуть призвести до повторної відправки однієї і тієї ж форми з тим самим submissionId. → Зробити споживач crm-service ідемпотентним, використовуючи submissionId як унікальний ключ дедуплікації в базі даних CRM.\n\n## Факти з бази знань\n* Для системи обрано брокер RabbitMQ для передачі подій між сервісами, який підтримує черги, підтвердження доставки (ACK), повторні спроби та різні типи черг. [[Вибір брокера#Що обрано і чому?]]\n* Quorum Queue використовується для важливих повідомлень, які не можна втратити (наприклад, замовлень, платежів чи фінансових операцій), з реплікацією за допомогою алгоритму Raft і збереженням на диску. [[Quorum queue#Для яких повідомлень потрібна Quorum Queue?]]\n* RabbitMQ Stream є журналом повідомлень зі збереженням історії на диску, де повідомлення не видаляються після обробки та різні consumer-и можуть читати їх незалежно для історії, аудиту й повторного читання. [[RabbitMQ Streams#Чим Stream відрізняється від звичайної черги?]]\n* Використання паттерну Transactional outbox створює додаткову таблицю, фоновий процес і потенційні дублікати при повторній відправці, через що потрібні очищення таблиці та ідемпотентний consumer. [[Transactional outbox#Чим за це платять?]]\n\n## Рішення\nAPPROVE, чернеток: 1, причина зупинки: approved."
+  }
+ ],
+ "llm_calls": {
+  "researcher": 2,
+  "designer": 1,
+  "consumer_reviewer": 1,
+  "reliability_reviewer": 1,
+  "architect": 1
+ },
+ "tokens": {
+  "researcher": 1386,
+  "designer": 1911,
+  "consumer_reviewer": 1135,
+  "reliability_reviewer": 1324,
+  "architect": 2178
+ },
+ "seconds": 18.11
+}
